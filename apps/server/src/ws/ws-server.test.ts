@@ -128,6 +128,7 @@ function sendWithId(
       messageId: `msg-explicit-${requestId}`,
       protocolVersion: "1",
       requestId,
+      ...(body.type === "join_room" ? { displayName: "テスト参加者" } : {}),
       ...body,
     })
   );
@@ -141,6 +142,7 @@ function send(client: Client, body: Record<string, unknown>): void {
       messageId: `msg-${messageCounter}`,
       protocolVersion: "1",
       requestId: messageCounter,
+      ...(body.type === "join_room" ? { displayName: "テスト参加者" } : {}),
       ...body,
     })
   );

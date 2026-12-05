@@ -462,6 +462,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             }
             connection = attach(state, socket, "participant", message.roomCode);
             connection.transport.send({
+              displayName: message.displayName,
               requestId,
               roomCode: message.roomCode,
               type: "join_room",

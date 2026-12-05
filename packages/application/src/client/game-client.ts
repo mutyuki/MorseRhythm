@@ -170,9 +170,14 @@ export function createGameClient(
         request({ requestId: nextRequestId(), type: "enable_host_audio" })
       );
     },
-    joinRoom: (roomCode) =>
+    joinRoom: (roomCode, displayName) =>
       options.role === "participant"
-        ? request({ requestId: nextRequestId(), roomCode, type: "join_room" })
+        ? request({
+            ...(displayName === undefined ? {} : { displayName }),
+            requestId: nextRequestId(),
+            roomCode,
+            type: "join_room",
+          })
         : Promise.resolve({ error: "NOT_HOST", ok: false }),
     leaveRoom: () =>
       request({ requestId: nextRequestId(), type: "leave_room" }),

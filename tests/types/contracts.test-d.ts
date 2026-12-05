@@ -29,6 +29,9 @@ expectTypeOf<GameView>().not.toBeAny();
 expectTypeOf<GameView["role"]>().toEqualTypeOf<"host" | "participant">();
 expectTypeOf<GameView["isTestFixture"]>().toEqualTypeOf<boolean>();
 expectTypeOf<GameView["roomCode"]>().toEqualTypeOf<string | null>();
+expectTypeOf<GameView["players"][number]["displayName"]>().toEqualTypeOf<
+  string | null
+>();
 expectTypeOf<GameView["round"]>().toEqualTypeOf<RoundView | null>();
 expectTypeOf<GameClient["getSnapshot"]>().returns.toEqualTypeOf<
   Readonly<GameView>

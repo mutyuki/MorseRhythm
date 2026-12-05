@@ -77,6 +77,7 @@ interface Session {
 }
 
 interface Participant {
+  displayName: string | null;
   pendingNextRound: boolean;
   readonly playerId: PlayerId;
   ready: boolean;
@@ -212,6 +213,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       eligibleFromRound: null,
       includedInRound: state.eligible.includes(participant.playerId),
       pendingNextRound: participant.pendingNextRound,
+      displayName: participant.displayName,
       playerId: participant.playerId,
       score: participant.score,
       submission: state.started ? "idle" : "idle",
@@ -597,6 +599,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         }
         const playerId = asPlayerId(`player-${participants.size + 1}`);
         const participant: Participant = {
+          displayName: message.displayName ?? "参加者",
           pendingNextRound: state.started,
           playerId,
           ready: false,

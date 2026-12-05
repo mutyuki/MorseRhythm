@@ -8,6 +8,7 @@ export const PROTOCOL_ERROR_CODES = [
   "MESSAGE_TOO_LARGE",
   "TOO_MANY_INPUTS",
   "UNKNOWN_MESSAGE_TYPE",
+  "INVALID_NAME",
 ] as const;
 
 export type ProtocolErrorCode = (typeof PROTOCOL_ERROR_CODES)[number];

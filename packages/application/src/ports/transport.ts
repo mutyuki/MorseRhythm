@@ -4,6 +4,7 @@ import type { PlayerId, RoundId } from "@morse/domain";
 export type ClientMessage =
   | { readonly requestId: number; readonly type: "create_room" }
   | {
+      readonly displayName?: string;
       readonly requestId: number;
       readonly roomCode: string;
       readonly type: "join_room";

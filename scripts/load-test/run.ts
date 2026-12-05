@@ -178,7 +178,12 @@ export async function runLoadTest(options: LoadTestOptions) {
     Array.from({ length: options.clients }, async (_, index) => {
       const ticket = await issueTicket(options.url, "join");
       const client = await LoadClient.connect(options.url, ticket.ticket);
-      client.send({ requestId: index + 1, roomCode, type: "join_room" });
+      client.send({
+        displayName: `負荷${index + 1}`,
+        requestId: index + 1,
+        roomCode,
+        type: "join_room",
+      });
       await client.waitFor(
         (message) =>
           message.type === "room_snapshot" && selfId(message) !== null
@@ -246,7 +251,12 @@ export async function runLoadTest(options: LoadTestOptions) {
 
   const extraTicket = await issueTicket(options.url, "join");
   const extra = await LoadClient.connect(options.url, extraTicket.ticket);
-  extra.send({ requestId: 99, roomCode, type: "join_room" });
+  extra.send({
+    displayName: "負荷11",
+    requestId: 99,
+    roomCode,
+    type: "join_room",
+  });
   const extraError = await extra.waitFor((message) => message.type === "error");
 
   const result = {
