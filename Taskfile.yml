@@ -1,0 +1,50 @@
+version: '3'
+
+vars:
+  PNPM: pnpm
+
+tasks:
+  install:
+    desc: 依存を lockfile どおりに導入する
+    cmds:
+      - "{{.PNPM}} install --frozen-lockfile"
+
+  typecheck:
+    desc: 型検査
+    cmds:
+      - "{{.PNPM}} typecheck"
+
+  lint:
+    desc: Biome による lint と整形チェック
+    cmds:
+      - "{{.PNPM}} lint"
+
+  test:
+    desc: 単体・境界・型テスト
+    cmds:
+      - "{{.PNPM}} test"
+
+  test:ref:
+    desc: 参照プロトタイプのテスト
+    cmds:
+      - "{{.PNPM}} test:ref"
+
+  build:
+    desc: パッケージと仮UIのビルド
+    cmds:
+      - "{{.PNPM}} build"
+
+  verify:
+    desc: typecheck / lint / test / build
+    deps: [typecheck, lint, test, build]
+
+  dev:
+    desc: 仮UIの起動（pnpm dev:v2）
+    cmds:
+      - "{{.PNPM}} dev:v2"
+
+  ci:
+    desc: verify の後に test:ref を直列実行
+    cmds:
+      - task: verify
+      - task: test:ref
