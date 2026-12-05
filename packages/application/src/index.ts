@@ -7,6 +7,7 @@ export type {
 } from "@morse/domain";
 export {
   asPlayerId,
+  asRoomId,
   asRoundId,
   createPrototypeCompatibleScoringPolicy,
   formatFraction,

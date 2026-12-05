@@ -1,92 +1,100 @@
 <script lang="ts">
-  import type { GameView, ScoringResult } from "@morse/application";
+  import type { GameView } from "@morse/application";
 
-  import type { DebugAssignmentInfo } from "../bootstrap/create-debug-client.js";
-  import ScoringPanel from "./ScoringPanel.svelte";
-  import {
-    SCORING_SCENARIOS,
-    type ScoringScenario,
-  } from "./test-inputs.js";
+  import type { DebugBattleStatus } from "../bootstrap/debug-battle.js";
+  import RhythmBar from "./RhythmBar.svelte";
 
   let {
     view,
-    assignment,
-    scoringResult,
-    scoringSelected,
-    onSelectScoring,
+    status,
+    selectedIndex,
+    onSelect,
+    onJoin,
+    onReady,
+    onSubmitPerfect,
+    onSubmitEmpty,
   }: {
     view: GameView;
-    assignment: DebugAssignmentInfo | null;
-    scoringResult: ScoringResult | null;
-    scoringSelected: ScoringScenario | null;
-    onSelectScoring: (scenario: ScoringScenario) => void;
+    status: DebugBattleStatus;
+    selectedIndex: number;
+    onSelect: (index: number) => void;
+    onJoin: () => void;
+    onReady: () => void;
+    onSubmitPerfect: () => void;
+    onSubmitEmpty: () => void;
   } = $props();
+
+  const self = () => view.players[0];
+  const pending = () => self()?.pendingNextRound ?? false;
 </script>
 
 <section aria-labelledby="participant-heading" class="panel-section">
   <h2 class="panel-heading" id="participant-heading">
     参加者画面
-    {#if view.isTestFixture}<span class="test-badge">テスト表示</span>{/if}
+    <span class="test-badge">模擬モード</span>
   </h2>
-  <p class="panel-status">
-    部屋: {view.roomId ?? "未参加（L-06で参加できます）"}
-  </p>
 
   <div class="actions">
-    <label>
-      部屋コード
-      <input aria-describedby="participant-hint" disabled placeholder="未入力" type="text" />
-    </label>
-    <button aria-describedby="participant-hint" disabled type="button">参加</button>
-    <button aria-describedby="participant-hint" disabled type="button">準備完了</button>
-    <button aria-describedby="participant-hint" disabled type="button">送信</button>
+    {#each status.participants as participant, index (participant.name)}
+      <label>
+        <input
+          checked={selectedIndex === index}
+          onchange={() => onSelect(index)}
+          type="radio"
+          value={index}
+        />
+        {participant.name}{participant.pendingNextRound ? "（次問待ち）" : ""}
+      </label>
+    {/each}
+    {#if status.participants.length === 0}
+      <span class="hint">ホスト面で参加者を追加してください。</span>
+    {/if}
   </div>
-  <p class="hint" id="participant-hint">
-    参加・準備・送信は未実装のため押せません（L-06以降）。
+
+  <p class="panel-status">
+    接続: {view.connection}（実通信は L-08 で実装）
   </p>
 
   <div class="actions">
-    <button
-      aria-describedby="participant-hint"
-      class="press-button"
-      disabled
-      type="button"
-    >
-      押下（L-07で実装）
+    <button disabled={view.selfPlayerId !== null} onclick={onJoin} type="button">
+      参加
+    </button>
+    <button disabled={view.selfPlayerId === null || pending()} onclick={onReady} type="button">
+      準備完了
     </button>
   </div>
+  {#if pending()}
+    <p class="start-reason">開始後のため、この問題には入れません。次の問題から参加します。</p>
+  {/if}
+
+  <RhythmBar example={view.round?.example ?? null} />
 
   <table>
-    <caption>自分の割当（fixture のテスト値・読み取り専用）</caption>
+    <caption>自分の割当（実クライアントの読み取り値）</caption>
     <tbody>
-      <tr><th scope="row">自分の割当ID</th><td>{assignment?.assignmentId ?? "—"}</td></tr>
-      <tr><th scope="row">お題</th><td>{assignment ? `${assignment.text}（${assignment.reading}）` : "—"}</td></tr>
-      <tr><th scope="row">符号列</th><td class="hash">{assignment?.morse ?? "—"}</td></tr>
-      <tr><th scope="row">演奏単位</th><td>{assignment?.units ?? "—"}</td></tr>
-      <tr><th scope="row">演奏枠</th><td>{assignment?.frameUnits ?? "—"}</td></tr>
-      <tr><th scope="row">難易度</th><td>{assignment?.difficulty ?? "—"}</td></tr>
+      <tr><th scope="row">自分の割当ID</th><td>{view.round?.assignment?.assignmentId ?? "—"}</td></tr>
+      <tr><th scope="row">お題</th><td>{view.round?.example?.reading ?? "—"}</td></tr>
+      <tr><th scope="row">符号列</th><td class="hash">{view.round?.example?.notes.map((note) => (note.durationUnits >= 3 ? "-" : ".")).join("") ?? "—"}</td></tr>
+      <tr><th scope="row">演奏単位</th><td>{view.round?.example?.frameUnits ?? "—"} 枠（units: {view.round?.example?.notes.at(-1)?.startUnits ?? "—"}）</td></tr>
+      <tr><th scope="row">難易度</th><td>{view.round?.example ? (view.round.example.frameUnits <= 32 ? "easy" : "normal") : "—"}</td></tr>
+      <tr><th scope="row">自分の得点</th><td>{self()?.score ?? "—"}</td></tr>
+      <tr><th scope="row">送信状況</th><td>{self()?.submission ?? "—"}</td></tr>
       <tr>
-        <th scope="row">10人模擬の割当</th>
-        <td>
-          {#if assignment}
-            {assignment.playerCount}件 / 別ID {assignment.distinctAssignmentIds}件
-          {:else}
-            —
-          {/if}
-        </td>
+        <th scope="row">次問参加待ち</th>
+        <td>{pending() ? "待ち" : "—"}</td>
       </tr>
-      <tr><th scope="row">お手本 / 入力</th><td class="unimplemented">未実装（L-07）</td></tr>
-      <tr><th scope="row">正解リズムバー</th><td class="unimplemented">未実装（L-07）</td></tr>
-      <tr><th scope="row">自分の得点（100点満点）</th><td>—</td></tr>
-      <tr><th scope="row">送信状況</th><td>—</td></tr>
-      <tr><th scope="row">復帰後の次問参加待ち</th><td class="unimplemented">未実装（L-09）</td></tr>
     </tbody>
   </table>
 
-  <ScoringPanel
-    onSelect={onSelectScoring}
-    result={scoringResult}
-    scenarios={SCORING_SCENARIOS}
-    selected={scoringSelected}
-  />
+  <div class="actions">
+    <button disabled={view.round === null} onclick={onSubmitPerfect} type="button">
+      正解を送信（テスト）
+    </button>
+    <button disabled={view.round === null} onclick={onSubmitEmpty} type="button">
+      空を送信
+    </button>
+  </div>
+  <p class="hint">
+    押下入力・採点表示の実配線は L-07 以降。ここではテスト入力の提出だけを行います。
+  </p>
 </section>

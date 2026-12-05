@@ -206,9 +206,12 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       selfPlayerId === null
         ? null
         : (state.assignments.get(selfPlayerId) ?? null);
-    const question = assignment
+    const hostAssignment =
+      role === "host" ? [...state.assignments.values()][0] : undefined;
+    const viewAssignment = assignment ?? hostAssignment ?? null;
+    const question = viewAssignment
       ? options.questions.find(
-          (candidate) => candidate.questionId === assignment.questionId
+          (candidate) => candidate.questionId === viewAssignment.questionId
         )
       : undefined;
     const pattern = question?.pattern;
@@ -242,17 +245,20 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       players: playerViews(role === "participant" ? selfPlayerId : null),
       revision: state.revision,
       round:
-        assignment && pattern && progress
+        viewAssignment && pattern && progress
           ? {
               accompaniment: EMPTY_ACCOMPANIMENT,
-              assignment: {
-                assignmentId: assignment.assignmentId,
-                exampleEndsAtUnits: assignment.exampleEndsAtUnits,
-                exampleStartsAtUnits: assignment.exampleStartsAtUnits,
-                patternId: assignment.patternId,
-                playerId: assignment.playerId,
-                questionId: assignment.questionId,
-              },
+              assignment:
+                assignment && role === "participant"
+                  ? {
+                      assignmentId: assignment.assignmentId,
+                      exampleEndsAtUnits: assignment.exampleEndsAtUnits,
+                      exampleStartsAtUnits: assignment.exampleStartsAtUnits,
+                      patternId: assignment.patternId,
+                      playerId: assignment.playerId,
+                      questionId: assignment.questionId,
+                    }
+                  : null,
               bpm: options.bpm,
               completedRounds: progress.completedRounds,
               example: {

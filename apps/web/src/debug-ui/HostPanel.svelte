@@ -1,15 +1,33 @@
 <script lang="ts">
-  import type { BattlePhase, GameView } from "@morse/application";
+  import type { GameView } from "@morse/application";
+
+  import type { DebugBattleStatus } from "../bootstrap/debug-battle.js";
 
   let {
     view,
-    onAction,
+    status,
+    startReason,
+    onCreateRoom,
+    onAddParticipant,
+    onReadyAll,
+    onEnableAudio,
+    onStart,
+    onSubmitAll,
+    onRunPerfect,
   }: {
     view: GameView;
-    onAction: (action: "createRoom" | "leaveRoom" | "enableHostAudio") => void;
+    status: DebugBattleStatus;
+    startReason: string | null;
+    onCreateRoom: () => void;
+    onAddParticipant: () => void;
+    onReadyAll: () => void;
+    onEnableAudio: () => void;
+    onStart: () => void;
+    onSubmitAll: () => void;
+    onRunPerfect: () => void;
   } = $props();
 
-  const PHASE_LABELS: Record<BattlePhase, string> = {
+  const PHASE_LABELS: Record<string, string> = {
     collect: "集計",
     count_in: "カウント",
     ended: "終了",
@@ -25,60 +43,73 @@
 <section aria-labelledby="host-heading" class="panel-section">
   <h2 class="panel-heading" id="host-heading">
     ホスト画面
-    {#if view.isTestFixture}<span class="test-badge">テスト表示</span>{/if}
+    <span class="test-badge">模擬モード</span>
   </h2>
   <p class="panel-status">
-    部屋: {view.roomId ?? "未作成（L-06で作成できます）"}
+    部屋コード: {view.roomId ?? "未作成"}
   </p>
 
   <div class="actions">
-    <button
-      aria-describedby="host-hint"
-      disabled={!view.availability.createRoom}
-      onclick={() => onAction("createRoom")}
-      type="button"
-    >
+    <button disabled={view.availability.createRoom === false} onclick={onCreateRoom} type="button">
       部屋を作成
     </button>
-    <button
-      aria-describedby="host-hint"
-      disabled={!view.availability.enableHostAudio}
-      onclick={() => onAction("enableHostAudio")}
-      type="button"
-    >
+    <button onclick={onAddParticipant} type="button">参加者を追加</button>
+    <button onclick={onReadyAll} type="button">全員準備</button>
+    <button disabled={status.audioEnabled} onclick={onEnableAudio} type="button">
       音声を有効化
     </button>
-    <button
-      aria-describedby="host-hint"
-      disabled={!view.availability.leaveRoom}
-      onclick={() => onAction("leaveRoom")}
-      type="button"
-    >
-      部屋を退出
-    </button>
-    <button aria-describedby="host-hint" disabled type="button">
-      戦闘を開始
-    </button>
   </div>
-  <p class="hint" id="host-hint">
-    fixture の操作は成功またはエラーコードを返します。戦闘開始と音声は未実装です（L-06 / L-07）。
+  <p class="hint">
+    音声は未実装（テスト用の準備完了スタブ）。実通信は L-08 で実装します。
   </p>
 
+  <div class="actions">
+    <button disabled={startReason !== null} onclick={onStart} type="button">
+      戦闘を開始
+    </button>
+    <button disabled={!status.started} onclick={onSubmitAll} type="button">
+      全員提出（テスト）
+    </button>
+    <button onclick={onRunPerfect} type="button">
+      10人満点×10ラウンド（テスト）
+    </button>
+  </div>
+  {#if startReason}
+    <p class="start-reason">{startReason}</p>
+  {/if}
+
   <table>
-    <caption>ホストの表示（fixture のテスト値）</caption>
+    <caption>部屋と戦闘の状態</caption>
     <tbody>
-      <tr><th scope="row">参加コード</th><td>{view.roomId ?? "—"}</td></tr>
-      <tr><th scope="row">参加者</th><td>{view.players.length}人</td></tr>
+      <tr><th scope="row">参加者</th><td>{status.participants.length}人（最大10人）</td></tr>
       <tr>
-        <th scope="row">敵HP</th>
-        <td>{view.boss.hp} / {view.boss.maxHp}（テスト値）</td>
+        <th scope="row">ready</th>
+        <td>
+          {#each status.participants as participant (participant.name)}
+            <span class="ready-chip" data-ready={participant.ready}>
+              {participant.name}: {participant.ready ? "ready" : "未ready"}
+            </span>
+          {/each}
+          {#if status.participants.length === 0}—{/if}
+        </td>
       </tr>
-      <tr><th scope="row">問題数</th><td>—</td></tr>
+      <tr><th scope="row">音声</th><td>{status.audioEnabled ? "準備完了（テスト用）" : "未準備"}</td></tr>
+      <tr><th scope="row">フェーズ</th><td>{PHASE_LABELS[view.phase] ?? view.phase}（{view.phase}）</td></tr>
       <tr>
-        <th scope="row">フェーズ</th>
-        <td>{PHASE_LABELS[view.phase]}（{view.phase}）</td>
+        <th scope="row">問題数</th>
+        <td>{view.round?.completedRounds ?? 0} / {view.round?.maxRounds ?? "—"}</td>
       </tr>
-      <tr><th scope="row">得点とダメージ</th><td>—</td></tr>
+      <tr><th scope="row">敵HP</th><td>{view.boss.hp} / {view.boss.maxHp}</td></tr>
+      <tr>
+        <th scope="row">得点</th>
+        <td>
+          {#each view.players as player (player.playerId)}
+            <span>{player.playerId}: {player.score ?? "—"}</span>
+          {/each}
+          {#if view.players.length === 0}—{/if}
+        </td>
+      </tr>
+      <tr><th scope="row">勝敗</th><td>{view.phase === "ended" ? "終了" : "進行中"}</td></tr>
     </tbody>
   </table>
 </section>

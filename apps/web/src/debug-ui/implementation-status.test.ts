@@ -15,7 +15,7 @@ describe("実装状況表", () => {
     ]);
   });
 
-  it("L-00〜L-05が実装中で、他の段階は未着手", () => {
+  it("L-00〜L-06が実装中で、他の段階は未着手", () => {
     const verified = IMPLEMENTATION_STAGES.filter(
       (stage) => stage.state === "検証済み"
     );
@@ -31,12 +31,13 @@ describe("実装状況表", () => {
       "L-03",
       "L-04",
       "L-05",
+      "L-06",
     ]);
 
     const notStarted = IMPLEMENTATION_STAGES.filter(
       (stage) => stage.state === "未着手"
     );
-    expect(notStarted).toHaveLength(7);
+    expect(notStarted).toHaveLength(6);
   });
 
   it("状態は既知の3種類だけを使う", () => {
