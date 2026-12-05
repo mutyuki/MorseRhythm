@@ -38,6 +38,6 @@
 | [T32](T32-taskfile.md) | Taskfile を既存 pnpm スクリプトの薄い入口として追加する（補足タスク・L-xx外） | 完了 | [#27](https://github.com/mutyuki/MorseRhythm/issues/27) |
 | [T33](T33-http-entry-hono.md) | HTTP 入口（Hono）と WS アップグレード基盤を作る（補足タスク・L-08前） | 完了 | [#37](https://github.com/mutyuki/MorseRhythm/issues/37) |
 | [T34](T34-ws-action-results-and-room-code.md) | /ws の操作応答と部屋コードを一本化する | 未着手 | [#63](https://github.com/mutyuki/MorseRhythm/issues/63) |
-| [T35](T35-round-timing-and-tick-wiring.md) | ラウンドの時刻・締切・フェーズ進行と server-runtime の接続を行う | 未着手 | — |
+| [T35](T35-round-timing-and-tick-wiring.md) | ラウンドの時刻・締切・フェーズ進行と server-runtime の接続を行う | 未着手 | [#65](https://github.com/mutyuki/MorseRhythm/issues/65) |
 | [T36](T36-real-client-and-ui-mode.md) | 実通信の GameClient を作り仮UIのモード切替と実入力を接続する | 未着手 | — |
 | [T37](T37-clock-audio-and-local-play.md) | 時計同期・ホスト音声予約・実測診断を接続しローカル HTTPS で1戦を確認する | 未着手 | — |
