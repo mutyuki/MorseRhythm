@@ -123,14 +123,29 @@ function readInteger(
 function readEnvelope(
   value: Record<string, unknown>,
   errors: ProtocolError[]
-): { connectionSessionId: string; messageId: string } | null {
+): {
+  connectionSessionId: string;
+  messageId: string;
+  requestId?: number;
+} | null {
+  const requestIdRaw = value.requestId;
+  const requestId =
+    typeof requestIdRaw === "number" &&
+    Number.isInteger(requestIdRaw) &&
+    requestIdRaw >= 0
+      ? requestIdRaw
+      : undefined;
   const messageId = readId(value, "messageId", errors);
   const connectionSessionId = readId(value, "connectionSessionId", errors);
   if (value.protocolVersion !== "1") {
     errors.push({ code: "INVALID_MESSAGE", path: "protocolVersion" });
   }
   return messageId && connectionSessionId
-    ? { connectionSessionId, messageId }
+    ? {
+        connectionSessionId,
+        messageId,
+        ...(requestId === undefined ? {} : { requestId }),
+      }
     : null;
 }
 
@@ -408,12 +423,19 @@ function readRoundPlan(
 
 function baseOf<T extends ProtocolMessageType>(
   type: T,
-  envelope: { connectionSessionId: string; messageId: string }
+  envelope: {
+    connectionSessionId: string;
+    messageId: string;
+    requestId?: number;
+  }
 ) {
   return {
     connectionSessionId: envelope.connectionSessionId,
     messageId: envelope.messageId,
     protocolVersion: "1" as const,
+    ...(envelope.requestId === undefined
+      ? {}
+      : { requestId: envelope.requestId }),
     type,
   };
 }
@@ -422,7 +444,11 @@ function baseOf<T extends ProtocolMessageType>(
 function validateBody(
   raw: Record<string, unknown>,
   type: ProtocolMessageType,
-  envelope: { connectionSessionId: string; messageId: string },
+  envelope: {
+    connectionSessionId: string;
+    messageId: string;
+    requestId?: number;
+  },
   errors: ProtocolError[]
 ): ProtocolMessage | null {
   switch (type) {

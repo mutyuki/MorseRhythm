@@ -60,6 +60,7 @@ function initialView(role: PlayerRole): GameView {
     role,
     round: null,
     roundId: null,
+    roomCode: null,
     roomId: null,
     selfPlayerId: null,
     timing: {

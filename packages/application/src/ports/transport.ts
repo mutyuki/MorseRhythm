@@ -31,7 +31,11 @@ export type ServerMessage =
   | {
       readonly requestId: number;
       readonly result:
-        | { readonly ok: true }
+        | {
+            readonly ok: true;
+            readonly roomCode?: string;
+            readonly roomId?: string;
+          }
         | { readonly ok: false; readonly error: string };
       readonly type: "action_result";
     }

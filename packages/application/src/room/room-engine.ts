@@ -49,6 +49,7 @@ export interface RoomEngineOptions {
   readonly maxPlayers: number;
   readonly maxRounds: number;
   readonly questions: readonly RoomQuestion[];
+  readonly roomCode?: string;
   readonly roomId: RoomId;
   readonly scoreMax: number;
   readonly scoring: ScoringPolicy;
@@ -94,7 +95,11 @@ const EMPTY_ACCOMPANIMENT = {
   timeSignature: { beatsPerBar: 4, beatUnit: 4 },
 } as const;
 
-function emptyView(role: "host" | "participant", roomId: RoomId): GameView {
+function emptyView(
+  role: "host" | "participant",
+  roomId: RoomId,
+  roomCode: string | null
+): GameView {
   return {
     availability: {
       acknowledgeResult: false,
@@ -128,6 +133,7 @@ function emptyView(role: "host" | "participant", roomId: RoomId): GameView {
     role,
     round: null,
     roundId: null,
+    roomCode,
     roomId,
     selfPlayerId: null,
     timing: {
@@ -197,7 +203,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: 役割別の読み取りモデルを1箇所で組み立てる
   const buildView = (session: Session): GameView => {
     const role = session.role ?? "participant";
-    const base = emptyView(role, options.roomId);
+    const base = emptyView(role, options.roomId, options.roomCode ?? null);
     const selfPlayerId = session.playerId;
     const participant = selfPlayerId
       ? participants.get(selfPlayerId)
@@ -490,7 +496,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         return;
 
       case "join_room": {
-        if (message.roomCode !== options.roomId) {
+        if (message.roomCode !== (options.roomCode ?? options.roomId)) {
           reply(session, message.requestId, "CONFIG_INVALID");
           return;
         }
