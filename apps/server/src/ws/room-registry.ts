@@ -139,10 +139,16 @@ function createEngine(
   });
 }
 
+const ROOM_CODE_PATTERN = /^[A-Z0-9]{1,12}$/u;
+
 export function createRoomRegistry(
-  options: { readonly now?: () => number } = {}
+  options: { readonly now?: () => number; readonly roomCode?: string } = {}
 ): RoomRegistry {
   const now = options.now ?? Date.now;
+  const fixedCode =
+    options.roomCode && ROOM_CODE_PATTERN.test(options.roomCode)
+      ? options.roomCode
+      : null;
   const rooms = new Map<RoomId, RoomHandle>();
   const roomsByCode = new Map<string, RoomHandle>();
   const tickets = new Map<string, TicketRecord>();
@@ -176,7 +182,7 @@ export function createRoomRegistry(
   return {
     createRoom: () => {
       pruneExpired();
-      const code = randomCode();
+      const code = fixedCode ?? randomCode();
       const roomId = asRoomId(`room-${randomUUID()}`);
       const audioReady = { value: false };
       const room: RoomHandle = {

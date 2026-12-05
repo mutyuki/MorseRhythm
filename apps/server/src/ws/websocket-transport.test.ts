@@ -109,6 +109,7 @@ describe("WebSocket Transport", () => {
     });
     participant.send({
       requestId: 1,
+      avatarShape: "square",
       roomCode: room.roomCode as string,
       type: "join_room",
     });
@@ -125,7 +126,7 @@ describe("WebSocket Transport", () => {
 
     host.dispose();
     participant.dispose();
-  });
+  }, 30_000);
 
   it("再接続で snapshot を取り直し、過去イベントを再生しない", async () => {
     const room = await ticket("create_room");
@@ -143,6 +144,7 @@ describe("WebSocket Transport", () => {
     });
     first.send({
       requestId: 1,
+      avatarShape: "square",
       roomCode: room.roomCode as string,
       type: "join_room",
     });
@@ -165,6 +167,7 @@ describe("WebSocket Transport", () => {
     });
     second.send({
       requestId: 1,
+      avatarShape: "square",
       roomCode: room.roomCode as string,
       type: "join_room",
     });
@@ -180,7 +183,7 @@ describe("WebSocket Transport", () => {
 
     host.dispose();
     second.dispose();
-  });
+  }, 30_000);
 
   it("サーバー未起動はCONNECTION_FAILEDで止まり、無限再試行しない", async () => {
     const transport = createWebSocketTransport({

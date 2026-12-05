@@ -41,6 +41,7 @@ function initialView(role: PlayerRole): GameView {
       startBattle: false,
       submitAttempt: false,
     },
+    availabilityReasons: {},
     battleId: null,
     boss: { bossId: "boss", hp: 0, lastDamage: null, maxHp: 0 },
     connection: "connecting",
@@ -55,6 +56,7 @@ function initialView(role: PlayerRole): GameView {
     epoch: 0,
     input: { isAccepted: false, isHeld: false, recordedNoteCount: 0 },
     isTestFixture: false,
+    outcome: null,
     phase: "lobby",
     players: [],
     revision: 0,
@@ -170,9 +172,10 @@ export function createGameClient(
         request({ requestId: nextRequestId(), type: "enable_host_audio" })
       );
     },
-    joinRoom: (roomCode, displayName) =>
+    joinRoom: (roomCode, displayName, avatarShape) =>
       options.role === "participant"
         ? request({
+            avatarShape: avatarShape ?? "square",
             ...(displayName === undefined ? {} : { displayName }),
             requestId: nextRequestId(),
             roomCode,

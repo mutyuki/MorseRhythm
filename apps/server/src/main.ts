@@ -26,7 +26,11 @@ export function startServer(options: StartServerOptions = {}) {
     maxPayload: 64 * 1024,
     noServer: true,
   });
-  const registry = options.registry ?? createRoomRegistry();
+  const registry =
+    options.registry ??
+    createRoomRegistry(
+      process.env.ROOM_CODE ? { roomCode: process.env.ROOM_CODE } : {}
+    );
   const auth = createConnectionAuth(registry);
   const service = createRoomService(registry);
   const app = createApp({

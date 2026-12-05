@@ -58,9 +58,17 @@ beforeAll(async () => {
     throw new Error("port がありません");
   }
   ({ port } = address);
+  tick = setInterval(() => {
+    for (const room of registry.listRooms()) {
+      room.engine.advance(Date.now());
+    }
+  }, 50);
 });
 
+let tick: ReturnType<typeof setInterval>;
+
 afterAll(() => {
+  clearInterval(tick);
   server.close();
 });
 
@@ -153,7 +161,7 @@ async function joinAsParticipant(
   code: string
 ): Promise<Client> {
   const client = await connect(ticket);
-  send(client, { roomCode: code, type: "join_room" });
+  send(client, { avatarShape: "square", roomCode: code, type: "join_room" });
   await waitFor(client, (message) => selfPlayerIdOf(message) !== null);
   return client;
 }
@@ -220,6 +228,18 @@ async function startBattleWithPlayers(
   await waitFor(host, (message) => message.type === "room_snapshot");
   send(host, { type: "start_battle" });
   await waitFor(host, (message) => roundOf(message) !== null);
+  // 提出はperformでのみ受け付けるため、演奏枠の開始を待つ。
+  await Promise.all(
+    participants.map((participant) =>
+      waitFor(
+        participant,
+        (message) =>
+          message.type === "room_snapshot" &&
+          snapshotOf(message).phase === "perform",
+        12_000
+      )
+    )
+  );
 }
 
 describe("実socketの部屋サーバー", () => {
@@ -277,7 +297,7 @@ describe("実socketの部屋サーバー", () => {
     );
     expect(resolvedB.result).toEqual(result);
     expect(resolvedHost.result).toEqual(result);
-  });
+  }, 30_000);
 
   it("開始後に準備した3人目は当問に加えず、次問の対象者へ加える", async () => {
     const roomTicket = await issueTicket("create_room");
@@ -338,7 +358,7 @@ describe("実socketの部屋サーバー", () => {
       playerId: string;
     }[];
     expect(players.filter((player) => player.includedInRound)).toHaveLength(3);
-  });
+  }, 30_000);
 
   it("開始条件の3コードをサーバーで返し、参加者の開始とrole偽装を拒否する", async () => {
     const roomTicket = await issueTicket("create_room");
@@ -451,7 +471,7 @@ describe("実socketの部屋サーバー", () => {
       ])
     );
     expect(a.socket.readyState).toBe(WebSocket.OPEN);
-  });
+  }, 30_000);
 
   it("9人目はROOM_FULLで拒否し、接続は維持する", async () => {
     const roomTicket = await issueTicket("create_room");
@@ -470,7 +490,11 @@ describe("実socketの部屋サーバー", () => {
     const overflow = await connect(
       (await issueTicket("join")).ticket as string
     );
-    send(overflow, { roomCode: code, type: "join_room" });
+    send(overflow, {
+      avatarShape: "square",
+      roomCode: code,
+      type: "join_room",
+    });
     const error = await waitFor(
       overflow,
       (message) => message.type === "error"
@@ -525,7 +549,7 @@ describe("実socketの部屋サーバー", () => {
     expect((await waitFor(b, (message) => message.type === "error")).code).toBe(
       "FORBIDDEN"
     );
-  });
+  }, 30_000);
 
   it("ホスト切断で終了要求を1件だけ積み、HPは変えない", async () => {
     const roomTicket = await issueTicket("create_room");
@@ -549,11 +573,15 @@ describe("実socketの部屋サーバー", () => {
       a.messages.some((message) => message.type === "round_resolved")
     ).toBe(false);
     a.socket.close();
-  });
+  }, 30_000);
 
   it("存在しない部屋コードへの参加はROOM_NOT_FOUNDを返す", async () => {
     const client = await connect((await issueTicket("join")).ticket as string);
-    send(client, { roomCode: "ZZZZZZ", type: "join_room" });
+    send(client, {
+      avatarShape: "square",
+      roomCode: "ZZZZZZ",
+      type: "join_room",
+    });
     expect(
       (await waitFor(client, (message) => message.type === "error")).code
     ).toBe("ROOM_NOT_FOUND");
@@ -622,6 +650,7 @@ describe("実socketの部屋サーバー", () => {
     sendWithId(
       participant,
       {
+        avatarShape: "square",
         roomCode: roomTicket.roomCode,
         type: "join_room",
       },
@@ -730,7 +759,11 @@ describe("実socketの部屋サーバー", () => {
       const host = await open(roomTicket.ticket as string);
       await waitFor(host, (message) => message.type === "room_snapshot");
       const participant = await open((await post("join")).ticket as string);
-      send(participant, { roomCode: roomTicket.roomCode, type: "join_room" });
+      send(participant, {
+        avatarShape: "square",
+        roomCode: roomTicket.roomCode,
+        type: "join_room",
+      });
       await waitFor(participant, (message) => selfPlayerIdOf(message) !== null);
       send(participant, { type: "ready" });
       await waitFor(participant, (message) => message.type === "room_snapshot");
@@ -740,7 +773,22 @@ describe("実socketの部屋サーバー", () => {
       const started = snapshotOf(
         await waitFor(host, (message) => roundOf(message) !== null)
       );
-      const round = started.round as Record<string, unknown>;
+      await waitFor(
+        participant,
+        (message) =>
+          message.type === "room_snapshot" &&
+          snapshotOf(message).phase === "perform",
+        15_000
+      );
+      const perform = snapshotOf(
+        await waitFor(
+          participant,
+          (message) =>
+            message.type === "room_snapshot" &&
+            snapshotOf(message).phase === "perform"
+        )
+      );
+      const round = perform.round as Record<string, unknown>;
       send(participant, {
         attemptId: randomUUID(),
         battleId: started.battleId,

@@ -96,6 +96,7 @@ function viewOf(state: FixtureState): GameView {
 
   return {
     availability: availabilityOf(state),
+    availabilityReasons: {},
     battleId: null,
     boss: {
       bossId: "fixture-boss",
@@ -119,6 +120,7 @@ function viewOf(state: FixtureState): GameView {
       recordedNoteCount: 0,
     },
     isTestFixture: true,
+    outcome: null,
     phase: state.phase,
     players: [],
     revision: state.revision,
