@@ -33,6 +33,19 @@
   </p>
 
   <table>
+    <caption>提出状態（再送・切断・除外の区別）</caption>
+    <thead>
+      <tr><th scope="col">状態</th><th scope="col">意味</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row">pending</th><td>接続中で未提出（期限満了は0点・分母に残る）</td></tr>
+      <tr><th scope="row">disconnected</th><td>切断（分母から除外）</td></tr>
+      <tr><th scope="row">submitted</th><td>受付済み（同じattemptIdの再送は同じACK）</td></tr>
+      <tr><th scope="row">excluded</th><td>当問の対象外（分母から除外）</td></tr>
+    </tbody>
+  </table>
+
+  <table>
     <caption>設定と診断の表示（読み取り専用）</caption>
     <tbody>
       <tr><th scope="row">設定版</th><td>v{config.version}</td></tr>
