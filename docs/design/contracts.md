@@ -41,7 +41,7 @@ interface GameActions {
 |---|---|
 | `GameView` | role、接続状態、roomId、battleId、roundId、epoch、revision、phase、操作可否 |
 | `BossView` | bossId、現在HP、最大HP、直前ダメージ |
-| `RoundView` | 完了問題数、最大問題数、自分の割当、お手本計画、入力開始・終了時刻、BPM、正解リズムの単位上の開始・長さ・休符、入力中のバー表示可否 |
+| `RoundView` | 完了問題数、最大問題数、自分の割当、お手本計画、伴奏計画、入力開始・終了時刻、BPM、正解リズムの単位上の開始・長さ・休符、入力中のバー表示可否 |
 | `PlayerView` | playerId、接続状態、その問の対象/除外、次問参加待ち、参加可能な問題番号、自分の100点満点得点、送信・受付状態 |
 | `InputView` | 押しているか、受付中か、記録音数。押下の光は通信応答を待たず反映 |
 | `TimingView` | 現在の推定時刻、フェーズの開始・終了、同期の品質、音声の準備状態 |
@@ -63,7 +63,7 @@ interface GameActions {
 | `PlayerExcluded` | 現在の問題から除外 | 接続状態表示 |
 | `RoundResolved` | 対象者、個人得点、合計得点、分母、ダメージ、HP前後 | 全員の攻撃演出 |
 | `BattleWon / BattleLost` | 確定した勝敗 | 勝敗画面 |
-| `BattleEnded` | 全員切断による終了。理由は`all_players_disconnected` | 戦闘終了の表示 |
+| `BattleEnded` | 全員切断またはホスト切断による終了。理由は`all_players_disconnected`または`host_disconnected` | 戦闘終了の表示 |
 | `RuntimeFault` | 音声・同期などの実行異常 | 復旧操作の案内 |
 
 HP変更は`RoundResolved`を作る前にサーバー側で完了させる。UIが再生完了を返さなくても正本は変わらない。演出を飛ばしたUI、動きを抑えたUI、仮UIでも同じ結果になる。
@@ -77,7 +77,8 @@ HP変更は`RoundResolved`を作る前にサーバー側で完了させる。UI�
 | `BattleConfigSnapshot` | 設定の版・hash、最大人数、問題数、採点・ダメージ・割当・難易度方針。開始後不変 |
 | `Pattern` | 正規化した読み、単位上の開始・長さ、演奏枠。秒や画面座標を持たない |
 | `Assignment` | assignmentId、playerId、questionId、patternId、お手本の区間 |
-| `RoundPlan` | roundId、epoch、対象者、割当一覧、テンポ、時刻表、設定版 |
+| `RoundPlan` | roundId、epoch、対象者、割当一覧、テンポ、時刻表、伴奏計画、設定版 |
+| `AccompanimentPlan` | 小節数、拍子、拍イベント（拍位置と`accent / weak / countIn`）、発音開始の基準時刻。音色・波形・音量・ファイルを持たない |
 | `InputEdge` | sequence、press/release/cancel、端末単調時刻、入力所有者、時刻取得品質 |
 | `RoundAttempt` | attemptId、roundId、epoch、assignmentId、clockModelId、連続した入力列、最終sequence |
 | `ClockModel` | 端末時刻→サーバー時刻の変換、採用標本、推定不確かさ、有効期間 |
@@ -158,6 +159,16 @@ estimatedServerTime = clientTime + serverMinusClient
 
 サーバーは保存済みClockModelから入力時刻を変換し、共通の入力開始時刻に対する相対時刻と保持時間を求めて採点する。ネットワーク受信時刻では採点しない。50msの判定を維持したまま遊べるかは、実機の残差と手動試遊で確認する。
 
+### 伴奏の境界
+
+`AudioOutputPort`は`prepare / schedule / stop / readiness`を持ち、`AccompanimentPlan`を音声時計の絶対時刻へ予約する。実装は`AccompanimentRenderer`に分ける。
+
+- 論理層は拍グリッドと役割（`accent / weak / countIn`）だけを渡す。音色名、周波数、波形、音量、音源パスをdomain・application・protocolへ入れない。
+- 実行環境の`soundMap`が役割IDを合成音または音源ファイルへ対応させる。既定は合成クリック。
+- 音源へ差し替えるときは`soundMap`または`AccompanimentRenderer`の実装を起動処理で入れ替える。`GameClient`・`RoundPlan`・採点・UIの型は変えない。
+- 差し替え後も、拍の時刻と強弱の並びは`AccompanimentPlan`が正本。レンダラーの都合で拍位置を変えない。
+- 予約失敗・停止は実行異常として診断に残し、採点結果を書き換えない。
+
 ## 7 入力アダプター
 
 - 1人につき同時に保持できる入力は1つ。pointerIdまたはキーを所有者として重複押下を除く。
@@ -179,5 +190,7 @@ estimatedServerTime = clientTime + serverMinusClient
 新規の途中参加者にも`pendingNextRound / eligibleFromRound`を設定し、現在の問題へは加えない。最大10人を守り、次問の準備・同期が整った人を対象者へ加える。復帰と新規で同じ参加待ち契約を使い、IDの発行・認証だけを分ける。
 
 接続参加者が全員切断したら、サーバーが`BattleEnded(reason=all_players_disconnected)`を一度だけ確定する。進行中の未確定集計と予定を取消し、ホストへ音声停止を通知する。終了後は提出・遅着・復帰・新規参加によってHPや進行を変えない。全員切断で終了した戦闘は復帰待ちにしない。
+
+ホストの切断も同じ単一処理列で扱い、`BattleEnded(reason=host_disconnected)`を一度だけ確定する。参加者が残っていても戦闘を続けない。音声の正本と予約時刻の橋渡しが失われるため、ホストの引き継ぎはしない。未確定ラウンドは集計せず、確定済みHPを巻き戻さない。終了後は復帰・再接続で再開せず、新しい部屋を作り直す。両方の理由を診断で区別する。
 
 サーバー再起動ではメモリ内の部屋は失われる。永続復元を実装済みと扱わず、仮UIでセッション消失を表示する。ログにはroomId、roundId、messageId、結果版、数値の診断情報を残せるが、接続資格や秘密値を含めない。
