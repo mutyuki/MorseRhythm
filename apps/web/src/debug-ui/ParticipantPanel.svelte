@@ -143,3 +143,37 @@
     テスト入力は上のボタンから提出できます。実入力は押下開始と解放を別々に記録します。
   </p>
 </section>
+
+<style>
+  .real-input {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0;
+  }
+
+  .press-area {
+    display: grid;
+    gap: 4px;
+    place-items: center;
+    min-height: 120px;
+    border: 3px solid #57534e;
+    border-radius: 12px;
+    background: #fafaf9;
+    font-size: 1.25rem;
+  }
+
+  .press-area[data-held="true"] {
+    background: #fde68a;
+    border-color: #b45309;
+  }
+
+  .press-label {
+    font-size: 1.5rem;
+    font-weight: 700;
+  }
+
+  .press-state {
+    color: #57534e;
+    font-size: 0.875rem;
+  }
+</style>
