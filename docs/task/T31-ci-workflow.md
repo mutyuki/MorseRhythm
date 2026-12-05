@@ -3,7 +3,7 @@ id: T31
 title: "CI を GitHub Actions で整備する（補足タスク・L-xx外）"
 status: 未着手
 depends_on: none
-issue: ""
+issue: "#25 https://github.com/mutyuki/MorseRhythm/issues/25"
 assignee: ""
 ---
 
