@@ -87,6 +87,25 @@ pnpm test:ref
 
 Node は `.node-version`、pnpm は `packageManager` で固定します。CI は pnpm を直接呼び、Taskfile は使いません。
 
+### Taskfile（任意の入口）
+
+正となる入口は pnpm スクリプトです。`task` が入っている環境では同じ内容を短く実行できます。
+
+```sh
+task --list
+task verify   # typecheck / lint / test / build
+task ci       # verify の後に test:ref
+task dev      # pnpm dev:v2
+```
+
+`task`（go-task）が未導入の場合は、版を固定して実行します。`@go-task/cli` の実行ファイル名は `task` のため、パッケージ名の後ろにサブコマンドを直接渡します。初回はバイナリ取得のためネットワークが必要です。`pnpm` だけで完結する手順は上の「CI と検証」のままです。
+
+```sh
+pnpm dlx @go-task/cli@3.55.0 --list
+pnpm dlx @go-task/cli@3.55.0 verify
+pnpm dlx @go-task/cli@3.55.0 ci
+```
+
 ## デザインと参考作品
 
 本人の目標は、漢字でGO!のように敵が出題する構成、リズム天国のような「お手本を聴いて返す」遊び、Just Shapes & Beatsを参考にした見た目です。作品の画像・音楽・キャラクターを素材として収録していません。
