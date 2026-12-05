@@ -30,10 +30,10 @@ export interface ImplementationStage {
   readonly id: ImplementationStageId;
   /** 画面に出す短い見出し。 */
   readonly label: string;
-  /** その段階で何ができるようになるかの短い説明。 */
-  readonly summary: string;
   /** 実装状況。 */
   readonly state: ImplementationState;
+  /** その段階で何ができるようになるかの短い説明。 */
+  readonly summary: string;
 }
 
 /**

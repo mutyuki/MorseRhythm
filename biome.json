@@ -7,15 +7,24 @@
       "!!**/dist",
       "!!**/coverage",
       "!!docs",
+      "!!**/*.svelte",
       "!!references/prototype",
       "!!pnpm-lock.yaml"
     ]
   },
   "markdown": {
-    "formatter": { "enabled": false },
-    "linter": { "enabled": false }
+    "formatter": {
+      "enabled": false
+    },
+    "linter": {
+      "enabled": false
+    }
   },
-  "yaml": { "formatter": { "enabled": false } },
+  "yaml": {
+    "formatter": {
+      "enabled": false
+    }
+  },
   "linter": {
     "rules": {
       "style": {

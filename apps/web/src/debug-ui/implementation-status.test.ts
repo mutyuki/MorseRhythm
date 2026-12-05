@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  IMPLEMENTATION_STAGE_IDS,
   IMPLEMENTATION_STAGES,
   IMPLEMENTATION_STATES,
-  IMPLEMENTATION_STAGE_IDS,
   isImplementationStageId,
 } from "./implementation-status.js";
 
