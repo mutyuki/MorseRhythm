@@ -90,6 +90,11 @@ export type {
 export type { AudioReadinessPort } from "./ports/audio-readiness.ts";
 export type { ClockPort, MonotonicMs } from "./ports/clock.ts";
 export { asMonotonicMs } from "./ports/clock.ts";
+export type {
+  ClockModel,
+  ClockSample,
+  ClockSyncQuality,
+} from "./ports/clock-model.ts";
 export type { InputFeedbackPort } from "./ports/input-feedback.ts";
 export type { RandomPort } from "./ports/random.ts";
 export type {
