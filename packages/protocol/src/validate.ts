@@ -488,8 +488,20 @@ function validateBody(
       if (displayName === null) {
         errors.push({ code: "INVALID_NAME", path: "displayName" });
       }
-      return roomCode && displayName
-        ? { ...baseOf(type, envelope), displayName, roomCode }
+      const { avatarShape } = raw;
+      if (
+        avatarShape !== "square" &&
+        avatarShape !== "triangle" &&
+        avatarShape !== "circle"
+      ) {
+        errors.push({ code: "INVALID_AVATAR", path: "avatarShape" });
+      }
+      return roomCode &&
+        displayName &&
+        (avatarShape === "square" ||
+          avatarShape === "triangle" ||
+          avatarShape === "circle")
+        ? { ...baseOf(type, envelope), avatarShape, displayName, roomCode }
         : null;
     }
     case "clock_probe": {
@@ -613,6 +625,9 @@ function validateBody(
           }
         : null;
     }
+    case "note_judged":
+      return readNoteJudged(raw, envelope, errors);
+
     case "round_resolved": {
       const scope = readBattleScope(raw, errors);
       const result = isRecord(raw.result) ? raw.result : null;
@@ -626,27 +641,7 @@ function validateBody(
       if (!Array.isArray(result.scores)) {
         errors.push({ code: "INVALID_MESSAGE", path: "result.scores" });
       }
-      const scores = Array.isArray(result.scores)
-        ? result.scores.flatMap((entry, index) => {
-            if (!isRecord(entry)) {
-              errors.push({
-                code: "INVALID_MESSAGE",
-                path: `result.scores[${index}]`,
-              });
-              return [];
-            }
-            const playerId = readId(entry, "playerId", errors);
-            const { score } = entry;
-            if (typeof score !== "number" || !Number.isFinite(score)) {
-              errors.push({
-                code: "INVALID_MESSAGE",
-                path: `result.scores[${index}].score`,
-              });
-              return [];
-            }
-            return playerId ? [{ playerId: playerId as PlayerId, score }] : [];
-          })
-        : [];
+      const scores = readResolvedScores(result.scores, errors);
       return scope &&
         damage !== null &&
         hpAfter !== null &&
@@ -691,6 +686,107 @@ function validateBody(
  * メッセージを検証する。未知フィールドは結果に含めない（得点やsoundMapを
  * クライアントが送ってもサーバー採点に影響しない）。
  */
+function readResolvedScores(
+  value: unknown,
+  errors: ProtocolError[]
+): readonly {
+  readonly counts: {
+    readonly close: number;
+    readonly extra: number;
+    readonly miss: number;
+    readonly perfect: number;
+  };
+  readonly playerId: PlayerId;
+  readonly score: number;
+}[] {
+  if (!Array.isArray(value)) {
+    errors.push({ code: "INVALID_MESSAGE", path: "result.scores" });
+    return [];
+  }
+  return value.flatMap((entry, index) => {
+    if (!isRecord(entry)) {
+      errors.push({
+        code: "INVALID_MESSAGE",
+        path: `result.scores[${index}]`,
+      });
+      return [];
+    }
+    const playerId = readId(entry, "playerId", errors);
+    const counts = isRecord(entry.counts)
+      ? {
+          close: Number(entry.counts.close),
+          extra: Number(entry.counts.extra),
+          miss: Number(entry.counts.miss),
+          perfect: Number(entry.counts.perfect),
+        }
+      : null;
+    if (
+      !(
+        counts &&
+        [counts.close, counts.extra, counts.miss, counts.perfect].every(
+          (count) => Number.isFinite(count) && count >= 0
+        )
+      )
+    ) {
+      errors.push({
+        code: "INVALID_MESSAGE",
+        path: `result.scores[${index}].counts`,
+      });
+    }
+    const { score } = entry;
+    if (typeof score !== "number" || !Number.isFinite(score)) {
+      errors.push({
+        code: "INVALID_MESSAGE",
+        path: `result.scores[${index}].score`,
+      });
+      return [];
+    }
+    return playerId && counts
+      ? [{ counts, playerId: playerId as PlayerId, score }]
+      : [];
+  });
+}
+
+function readNoteJudged(
+  raw: Record<string, unknown>,
+  envelope: unknown,
+  errors: ProtocolError[]
+): ProtocolMessage | null {
+  const scope = readBattleScope(raw, errors);
+  const eventId = readId(raw, "eventId", errors);
+  const playerId = readId(raw, "playerId", errors);
+  const { verdict } = raw;
+  if (verdict !== "perfect" && verdict !== "close" && verdict !== "miss") {
+    errors.push({ code: "INVALID_MESSAGE", path: "verdict" });
+  }
+  const inputSequence = readFinite(raw, "inputSequence", "", errors);
+  const serverMonoMs = readFinite(raw, "serverMonoMs", "", errors);
+  const occurredAtServerMonoMs = readFinite(
+    raw,
+    "occurredAtServerMonoMs",
+    "",
+    errors
+  );
+  return scope &&
+    eventId &&
+    playerId &&
+    (verdict === "perfect" || verdict === "close" || verdict === "miss") &&
+    inputSequence !== null &&
+    serverMonoMs !== null &&
+    occurredAtServerMonoMs !== null
+    ? {
+        ...baseOf("note_judged", envelope as never),
+        ...scope,
+        eventId,
+        inputSequence,
+        occurredAtServerMonoMs: occurredAtServerMonoMs as ServerMonoMs,
+        playerId: playerId as PlayerId,
+        serverMonoMs: serverMonoMs as ServerMonoMs,
+        verdict,
+      }
+    : null;
+}
+
 export function validateMessage(
   input: unknown,
   options: ValidateOptions = {}

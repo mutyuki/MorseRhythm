@@ -24,6 +24,10 @@ export const CONNECTION_STATES = [
 ] as const;
 export type ConnectionState = (typeof CONNECTION_STATES)[number];
 
+/** 参加時に選ぶ図形。色は役割固定で、図形は見た目だけに使う。 */
+export const AVATAR_SHAPES = ["square", "triangle", "circle"] as const;
+export type AvatarShape = (typeof AVATAR_SHAPES)[number];
+
 /** 戦闘のフェーズ。 */
 export const BATTLE_PHASES = [
   "lobby",
@@ -44,6 +48,8 @@ export const ACTION_ERROR_CODES = [
   "NOT_HOST",
   "NOT_READY",
   "INVALID_NAME",
+  "INVALID_AVATAR",
+  "ROOM_NOT_FOUND",
   "NOT_ENOUGH_PLAYERS",
   "INVALID_PHASE",
   "AUDIO_UNAVAILABLE",
@@ -52,6 +58,19 @@ export const ACTION_ERROR_CODES = [
   "DISPOSED",
 ] as const;
 export type ActionErrorCode = (typeof ACTION_ERROR_CODES)[number];
+
+/** 操作を無効にしている理由。文言はUIが持ち、コードだけを返す。 */
+export const AVAILABILITY_REASONS = [
+  "NOT_HOST",
+  "NOT_READY",
+  "NOT_ENOUGH_PLAYERS",
+  "AUDIO_UNAVAILABLE",
+  "INVALID_PHASE",
+  "NOT_JOINED",
+  "NOT_INCLUDED",
+  "DISCONNECTED",
+] as const;
+export type AvailabilityReason = (typeof AVAILABILITY_REASONS)[number];
 
 /** 操作の結果。成功か、表示文言を持たないエラーコードだけを返す。 */
 export type ActionResult =
@@ -92,7 +111,8 @@ export interface GameActions {
   readonly enableHostAudio: () => Promise<ActionResult>;
   readonly joinRoom: (
     roomCode: string,
-    displayName?: string
+    displayName?: string,
+    avatarShape?: AvatarShape
   ) => Promise<ActionResult>;
   readonly leaveRoom: () => Promise<ActionResult>;
   readonly press: (input: InputSignal) => void;
@@ -180,6 +200,7 @@ export type SubmissionState = (typeof SUBMISSION_STATES)[number];
 
 /** 参加者の読み取りモデル。 */
 export interface PlayerView {
+  readonly avatarShape: AvatarShape;
   readonly connection: ConnectionState;
   /** 表示名。未設定はnull（同名は許可する）。 */
   readonly displayName: string | null;
@@ -190,6 +211,8 @@ export interface PlayerView {
   /** 自分の100点満点の得点。未確定はnull。 */
   readonly score: number | null;
   readonly submission: SubmissionState;
+  /** 対象として参加したラウンドの100点満点得点の合計。 */
+  readonly totalScore: number;
 }
 
 /** 自分の入力の読み取りモデル。押下の光は通信応答を待たず反映する。 */
@@ -226,6 +249,10 @@ export interface DiagnosticsView {
   readonly submitDeadlineServerMonoMs: ServerMonoMs | null;
 }
 
+/** 確定した勝敗。endedは切断などによる終了。 */
+export const BATTLE_OUTCOMES = ["won", "lost", "ended"] as const;
+export type BattleOutcome = (typeof BATTLE_OUTCOMES)[number];
+
 /** 戦闘終了の理由。 */
 export type BattleEndReason = "all_players_disconnected" | "host_disconnected";
 
@@ -233,7 +260,15 @@ export type BattleEndReason = "all_players_disconnected" | "host_disconnected";
 export type ExclusionReason = "disconnected" | "missed_deadline";
 
 /** 集計結果の読み取りモデル。 */
+export interface JudgementCounts {
+  readonly close: number;
+  readonly extra: number;
+  readonly miss: number;
+  readonly perfect: number;
+}
+
 export interface PlayerScoreView {
+  readonly counts: JudgementCounts;
   readonly playerId: PlayerId;
   readonly score: number;
 }
@@ -315,6 +350,18 @@ export interface BattleEndedEvent extends PresentationEventBase {
   readonly type: "battle_ended";
 }
 
+export const NOTE_VERDICTS = ["perfect", "close", "miss"] as const;
+export type NoteVerdict = (typeof NOTE_VERDICTS)[number];
+
+/** 提出された入力1つ分のサーバー判定。入力が増えたときだけ配信する。 */
+export interface NoteJudgedEvent extends PresentationEventBase {
+  readonly inputSequence: number;
+  readonly playerId: PlayerId;
+  readonly serverMonoMs: ServerMonoMs;
+  readonly type: "note_judged";
+  readonly verdict: NoteVerdict;
+}
+
 export interface RuntimeFaultEvent extends PresentationEventBase {
   readonly code: string;
   readonly type: "runtime_fault";
@@ -325,6 +372,7 @@ export type PresentationEvent =
   | RoundPreparedEvent
   | RoundScheduledEvent
   | AttemptAcceptedEvent
+  | NoteJudgedEvent
   | PlayerExcludedEvent
   | RoundResolvedEvent
   | BattleWonEvent
@@ -335,6 +383,10 @@ export type PresentationEvent =
 /** 部屋と戦闘の読み取り専用状態。UIはこれを変更しない。 */
 export interface GameView {
   readonly availability: ActionAvailability;
+  /** availabilityで無効にしている操作の理由コード。 */
+  readonly availabilityReasons: Readonly<
+    Partial<Record<GameActionName, AvailabilityReason>>
+  >;
   readonly battleId: BattleId | null;
   readonly boss: BossView;
   readonly connection: ConnectionState;
@@ -343,6 +395,8 @@ export interface GameView {
   readonly input: InputView;
   /** テスト・開発用のfixtureかどうか。trueの画面は実データではないと表示する。 */
   readonly isTestFixture: boolean;
+  /** 確定した勝敗。未確定はnull。 */
+  readonly outcome: BattleOutcome | null;
   readonly phase: BattlePhase;
   readonly players: readonly PlayerView[];
   readonly revision: number;

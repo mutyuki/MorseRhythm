@@ -4,6 +4,7 @@ import type {
   Pattern,
   PlayerId,
   RoomId,
+  ScoreBreakdown,
   ScoringPolicy,
   ScoringWindows,
 } from "@morse/domain";
@@ -16,7 +17,7 @@ import {
   createSharedAssignmentPolicy,
 } from "@morse/domain";
 
-import type { GameView, PlayerView } from "../client/contracts.ts";
+import type { AvatarShape, GameView, PlayerView } from "../client/contracts.ts";
 import type { AudioReadinessPort } from "../ports/audio-readiness.ts";
 import type {
   ClientMessage,
@@ -77,12 +78,14 @@ interface Session {
 }
 
 interface Participant {
+  avatarShape: AvatarShape;
   displayName: string | null;
   pendingNextRound: boolean;
   readonly playerId: PlayerId;
   ready: boolean;
   score: number | null;
   readonly session: Session;
+  totalScore: number;
 }
 
 interface RoundSchedule {
@@ -97,12 +100,13 @@ interface EngineState {
   assignments: ReadonlyMap<PlayerId, Assignment>;
   battle: BattleState | null;
   eligible: readonly PlayerId[];
+  lastInputCounts: Map<PlayerId, number>;
   lastScores: ReadonlyMap<PlayerId, number>;
   revision: number;
   roundIndex: number;
   schedule: RoundSchedule | null;
   started: boolean;
-  submissions: Map<PlayerId, number>;
+  submissions: Map<PlayerId, ScoreBreakdown>;
 }
 
 const EMPTY_ACCOMPANIMENT = {
@@ -111,6 +115,21 @@ const EMPTY_ACCOMPANIMENT = {
   startsAtServerMonoMs: asServerMonoMs(0),
   timeSignature: { beatsPerBar: 4, beatUnit: 4 },
 } as const;
+
+function outcomeOf(
+  battle: BattleState | null
+): "won" | "lost" | "ended" | null {
+  if (battle?.phase !== "ended") {
+    return null;
+  }
+  if (battle.progress.outcome === "won") {
+    return "won";
+  }
+  if (battle.progress.outcome === "lost") {
+    return "lost";
+  }
+  return "ended";
+}
 
 function emptyView(
   role: "host" | "participant",
@@ -131,6 +150,7 @@ function emptyView(
       startBattle: false,
       submitAttempt: false,
     },
+    availabilityReasons: {},
     battleId: null,
     boss: { bossId: "boss", hp: 0, lastDamage: null, maxHp: 0 },
     connection: "offline",
@@ -145,6 +165,7 @@ function emptyView(
     epoch: 0,
     input: { isAccepted: false, isHeld: false, recordedNoteCount: 0 },
     isTestFixture: false,
+    outcome: null,
     phase: "lobby",
     players: [],
     revision: 0,
@@ -189,6 +210,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     schedule: null,
     started: false,
     submissions: new Map(),
+    lastInputCounts: new Map(),
   };
 
   const send = (session: Session, message: ServerMessage) => {
@@ -209,6 +231,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         )
       : [...participants.values()];
     return visible.map((participant) => ({
+      avatarShape: participant.avatarShape,
       connection: participant.session.connected ? "online" : "offline",
       eligibleFromRound: null,
       includedInRound: state.eligible.includes(participant.playerId),
@@ -217,6 +240,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       playerId: participant.playerId,
       score: participant.score,
       submission: state.started ? "idle" : "idle",
+      totalScore: participant.totalScore,
     }));
   };
 
@@ -256,7 +280,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         ready: role === "participant" && !participant?.pendingNextRound,
         startBattle: role === "host" && !state.started,
       },
-      battleId: state.started ? asBattleId("battle-1") : null,
+      battleId: state.started ? currentBattleId() : null,
       boss: {
         bossId: "boss",
         hp: hp
@@ -265,8 +289,10 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         lastDamage: null,
         maxHp: options.maxHp,
       },
+      availabilityReasons: {},
       connection: session.connected ? "online" : "offline",
       epoch: options.epoch,
+      outcome: outcomeOf(state.battle),
       phase: state.battle?.phase ?? "lobby",
       players: playerViews(role === "participant" ? selfPlayerId : null),
       revision: state.revision,
@@ -462,14 +488,15 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     };
   };
 
-  const battleId = asBattleId("battle-1");
+  let battleCounter = 1;
+  const currentBattleId = () => asBattleId(`battle-${battleCounter}`);
 
   const resolveCurrentRound = () => {
     if (!state.battle) {
       return;
     }
     const scores = state.eligible.map(
-      (playerId) => state.submissions.get(playerId) ?? 0
+      (playerId) => state.submissions.get(playerId)?.score ?? 0
     );
     const { roundId } = state.battle;
     if (!roundId) {
@@ -491,6 +518,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       const participant = participants.get(playerId);
       if (participant) {
         participant.score = scores[index] ?? 0;
+        participant.totalScore += scores[index] ?? 0;
       }
     });
 
@@ -503,7 +531,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     const { progress } = result;
     const resolvedEvent: ServerMessage = {
       event: {
-        battleId,
+        battleId: currentBattleId(),
         epoch: options.epoch,
         eventId: result.lastResolution?.resultId ?? "round-result",
         occurredAtServerMonoMs: asServerMonoMs(state.revision),
@@ -519,10 +547,19 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           resolvedAtServerMonoMs: asServerMonoMs(state.revision),
           resultId: result.lastResolution?.resultId ?? "round-result",
           roundId,
-          scores: state.eligible.map((playerId, index) => ({
-            playerId,
-            score: scores[index] ?? 0,
-          })),
+          scores: state.eligible.map((playerId, index) => {
+            const breakdown = state.submissions.get(playerId);
+            return {
+              counts: {
+                close: breakdown?.close ?? 0,
+                extra: breakdown?.extra ?? 0,
+                miss: breakdown?.miss ?? 0,
+                perfect: breakdown?.perfect ?? 0,
+              },
+              playerId,
+              score: scores[index] ?? 0,
+            };
+          }),
           totalScore: scores.reduce((total, score) => total + score, 0),
         },
         revision: state.revision,
@@ -599,12 +636,14 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         }
         const playerId = asPlayerId(`player-${participants.size + 1}`);
         const participant: Participant = {
+          avatarShape: message.avatarShape ?? "square",
           displayName: message.displayName ?? "参加者",
           pendingNextRound: state.started,
           playerId,
           ready: false,
           score: null,
           session,
+          totalScore: 0,
         };
         participants.set(playerId, participant);
         session.playerId = playerId;
@@ -650,9 +689,28 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           reply(session, message.requestId, "NOT_HOST");
           return;
         }
-        if (state.started) {
+        if (state.started && state.battle?.phase !== "ended") {
           reply(session, message.requestId, "INVALID_PHASE");
           return;
+        }
+        const restarting = state.battle?.phase === "ended";
+        if (restarting) {
+          battleCounter += 1;
+          for (const participant of connectedParticipants()) {
+            participant.ready = true;
+            participant.score = null;
+            participant.totalScore = 0;
+          }
+          state = {
+            ...state,
+            assignments: new Map(),
+            eligible: [],
+            lastInputCounts: new Map(),
+            lastScores: new Map(),
+            roundIndex: 0,
+            schedule: null,
+            submissions: new Map(),
+          };
         }
         const condition = checkStartConditions({
           audioReady: audioEnabled,
@@ -695,11 +753,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           return;
         }
         const { battle } = state;
-        if (
-          battle?.phase !== "perform" &&
-          battle?.phase !== "count_in" &&
-          battle?.phase !== "example"
-        ) {
+        if (battle?.phase !== "perform") {
           reply(session, message.requestId, "INVALID_PHASE");
           return;
         }
@@ -710,11 +764,24 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           reply(session, message.requestId, "INVALID_PHASE");
           return;
         }
-        if (state.battle && state.battle.phase !== "perform") {
-          state = {
-            ...state,
-            battle: { ...state.battle, phase: "perform" },
-          };
+        if (state.schedule) {
+          const windowMs =
+            state.schedule.performEndsAtMs - state.schedule.exampleEndsAtMs;
+          const invalid = message.played.some(
+            (note) =>
+              !(
+                Number.isFinite(note.startMs) &&
+                Number.isFinite(note.durationMs)
+              ) ||
+              note.startMs < 0 ||
+              note.durationMs < 0 ||
+              note.startMs > windowMs + 1000 ||
+              note.durationMs > windowMs + 1000
+          );
+          if (message.played.length > 256 || invalid) {
+            reply(session, message.requestId, "INVALID_PHASE");
+            return;
+          }
         }
         const assignment = state.assignments.get(participant.playerId);
         const question = options.questions.find(
@@ -733,7 +800,33 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           reply(session, message.requestId, scored.error);
           return;
         }
-        state.submissions.set(participant.playerId, scored.score.score);
+        state.submissions.set(participant.playerId, scored.score);
+        const previousCount =
+          state.lastInputCounts.get(participant.playerId) ?? 0;
+        if (message.played.length > previousCount) {
+          const verdict = scored.score.judgments.find(
+            (judgment) => judgment.inputIndex === message.played.length - 1
+          )?.verdict;
+          if (verdict) {
+            send(session, {
+              event: {
+                battleId: currentBattleId(),
+                epoch: options.epoch,
+                eventId: `note-${participant.playerId}-${state.battle?.roundId ?? ""}-${message.played.length}`,
+                inputSequence: message.played.length,
+                occurredAtServerMonoMs: asServerMonoMs(now()),
+                playerId: participant.playerId,
+                revision: state.revision,
+                roundId: state.battle?.roundId ?? null,
+                serverMonoMs: asServerMonoMs(now()),
+                type: "note_judged",
+                verdict,
+              } as never,
+              type: "event",
+            });
+          }
+        }
+        state.lastInputCounts.set(participant.playerId, message.played.length);
         reply(session, message.requestId);
         broadcast();
         if (

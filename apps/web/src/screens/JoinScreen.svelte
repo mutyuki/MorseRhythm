@@ -16,8 +16,6 @@
   let notes = $state<{ durationMs: number; startMs: number }[]>([]);
   let pressStart = 0;
   let submitError = $state<string | null>(null);
-  let anchor = 0;
-  let anchorRound: string | null = null;
   let stop: (() => void) | null = null;
 
   const self = $derived(
@@ -91,14 +89,10 @@
     }
     pressed = false;
     const now = performance.now();
-    if (anchorRound !== view?.roundId) {
-      anchorRound = view?.roundId ?? null;
-      anchor = pressStart;
-      notes = [];
-    }
+    const startBase = bundle.inputStartClientMs() ?? pressStart;
     notes = [
       ...notes,
-      { durationMs: now - pressStart, startMs: pressStart - anchor },
+      { durationMs: now - pressStart, startMs: pressStart - startBase },
     ];
     void bundle.controller.submitReal(0, notes).then((result) => {
       submitError = result.ok ? null : result.error;

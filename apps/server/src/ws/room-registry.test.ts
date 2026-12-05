@@ -4,6 +4,13 @@ import { createConnectionAuth, ticketFromRequest } from "./connection-auth.ts";
 import { createRoomRegistry } from "./room-registry.ts";
 
 describe("部屋レジストリとチケット", () => {
+  it("ROOM_CODEの指定で部屋コードを固定し、不正値はランダムへ戻す", () => {
+    const fixed = createRoomRegistry({ roomCode: "MORSE" });
+    expect(fixed.createRoom().room.code).toBe("MORSE");
+    const invalid = createRoomRegistry({ roomCode: "bad code" });
+    expect(invalid.createRoom().room.code).not.toBe("bad code");
+  });
+
   it("ホスト用チケットは部屋に紐づき、1回だけ使える", () => {
     const registry = createRoomRegistry();
     const { room, ticket } = registry.createRoom();

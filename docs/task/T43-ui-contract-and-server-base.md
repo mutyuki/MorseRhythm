@@ -1,10 +1,10 @@
 ---
 id: T43
 title: "UI 用の公開契約・サーバー基盤（availability/総スコア/判定イベント/固定コード/再戦）と入力時刻基準を作る"
-status: 未着手
+status: 完了
 depends_on: none
-issue: ""
-assignee: ""
+issue: "#81 https://github.com/mutyuki/MorseRhythm/issues/81"
+assignee: "Issue Developer"
 ---
 
 ## 内容

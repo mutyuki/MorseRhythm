@@ -46,7 +46,7 @@
 | [T40](T40-production-host-screen-and-qr.md) | 本番ホスト画面（16:9・1画面）と QR 参加・遊べる配線を作る | 完了 | [#75](https://github.com/mutyuki/MorseRhythm/issues/75) |
 | [T41](T41-mobile-join-screen-and-local-play.md) | スマホ参加画面（名前だけで即参加）を作り本番相当の1戦を確認する | 完了 | [#77](https://github.com/mutyuki/MorseRhythm/issues/77) |
 | [T42](T42-max-players-8.md) | 最大プレイ人数を 8 人へ変更し、既定値・検証・表示・負荷試験・文書を追随させる | 完了 | [#80](https://github.com/mutyuki/MorseRhythm/pull/80) |
-| [T43](T43-ui-contract-and-server-base.md) | UI 用の公開契約・サーバー基盤（availability/総スコア/判定イベント/固定コード/再戦）と入力時刻基準を作る | 未着手 | — |
+| [T43](T43-ui-contract-and-server-base.md) | UI 用の公開契約・サーバー基盤（availability/総スコア/判定イベント/固定コード/再戦）と入力時刻基準を作る | 完了 | [#81](https://github.com/mutyuki/MorseRhythm/issues/81) |
 | [T44](T44-ui-design-system.md) | UI 共通基盤（色トークン・図形3層・符号スケール・判定フィードバック・席グリッド）を作る | 完了 | [#82](https://github.com/mutyuki/MorseRhythm/issues/82) |
 | [T45](T45-host-screen-h1-h6.md) | 本番ホスト画面 H1〜H6（受付・敵の登場・お手本・カラオケ・攻撃・リザルト）を実装する | 未着手 | — |
 | [T46](T46-phone-screen-p1-p3.md) | スマホ参加画面 P1〜P3（名前と図形で登録・待機・押す面）を実装する | 未着手 | — |

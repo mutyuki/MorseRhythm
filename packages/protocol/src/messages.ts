@@ -36,7 +36,11 @@ export interface CreateRoomMessage extends MessageEnvelope {
   readonly type: "create_room";
 }
 
+export const AVATAR_SHAPES = ["square", "triangle", "circle"] as const;
+export type AvatarShape = (typeof AVATAR_SHAPES)[number];
+
 export interface JoinRoomMessage extends MessageEnvelope {
+  readonly avatarShape: AvatarShape;
   readonly displayName: string;
   readonly roomCode: string;
   readonly type: "join_room";
@@ -151,14 +155,35 @@ export interface ResolvedScore {
   readonly score: number;
 }
 
+export interface ResolvedCounts {
+  readonly close: number;
+  readonly extra: number;
+  readonly miss: number;
+  readonly perfect: number;
+}
+
+export interface ResolvedScoreDetail extends ResolvedScore {
+  readonly counts: ResolvedCounts;
+}
+
 export interface RoundResolvedMessage extends MessageEnvelope, BattleScope {
   readonly result: {
     readonly damage: number;
     readonly hpAfter: number;
     readonly resultId: string;
-    readonly scores: readonly ResolvedScore[];
+    readonly scores: readonly ResolvedScoreDetail[];
   };
   readonly type: "round_resolved";
+}
+
+export interface NoteJudgedMessage extends MessageEnvelope, BattleScope {
+  readonly eventId: string;
+  readonly inputSequence: number;
+  readonly occurredAtServerMonoMs: ServerMonoMs;
+  readonly playerId: PlayerId;
+  readonly serverMonoMs: ServerMonoMs;
+  readonly type: "note_judged";
+  readonly verdict: "perfect" | "close" | "miss";
 }
 
 export interface BattleEndedMessage extends MessageEnvelope {
@@ -194,6 +219,7 @@ export type ServerMessage =
   | ScheduleCommittedMessage
   | AttemptAckMessage
   | RoundResolvedMessage
+  | NoteJudgedMessage
   | BattleEndedMessage
   | ErrorMessage;
 
@@ -218,6 +244,7 @@ export const PROTOCOL_MESSAGE_TYPES = [
   "schedule_committed",
   "attempt_ack",
   "round_resolved",
+  "note_judged",
   "battle_ended",
   "error",
 ] as const;

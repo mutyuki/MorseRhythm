@@ -328,6 +328,32 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           readonly roundId?: string;
           readonly type?: string;
         };
+        if (eventMessage.type === "note_judged") {
+          const judged = eventMessage as unknown as {
+            readonly eventId: string;
+            readonly inputSequence: number;
+            readonly occurredAtServerMonoMs: number;
+            readonly playerId: string;
+            readonly serverMonoMs: number;
+            readonly verdict: "perfect" | "close" | "miss";
+          };
+          broadcast(state, {
+            ...envelope("broadcast"),
+            battleId: asBattleId(battleIdOf(state.room.roomId)),
+            epoch: EPOCH,
+            eventId: judged.eventId,
+            inputSequence: judged.inputSequence,
+            occurredAtServerMonoMs: asServerMonoMs(
+              judged.occurredAtServerMonoMs
+            ),
+            playerId: asPlayerId(judged.playerId),
+            roundId: asRoundId(eventMessage.roundId ?? ""),
+            serverMonoMs: asServerMonoMs(judged.serverMonoMs),
+            type: "note_judged",
+            verdict: judged.verdict,
+          });
+          return;
+        }
         if (eventMessage.type !== "round_resolved" || !eventMessage.result) {
           return;
         }
@@ -337,6 +363,12 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             hpAfter: eventMessage.result.hpAfter,
             resultId: eventMessage.result.resultId,
             scores: eventMessage.result.scores.map((score) => ({
+              counts: (score as { readonly counts?: unknown }).counts ?? {
+                close: 0,
+                extra: 0,
+                miss: 0,
+                perfect: 0,
+              },
               playerId: asPlayerId(score.playerId),
               score: score.score,
             })),
@@ -462,6 +494,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             }
             connection = attach(state, socket, "participant", message.roomCode);
             connection.transport.send({
+              avatarShape: message.avatarShape,
               displayName: message.displayName,
               requestId,
               roomCode: message.roomCode,

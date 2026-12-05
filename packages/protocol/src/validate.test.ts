@@ -80,6 +80,7 @@ const FIXTURES = {
   },
   join_room: {
     ...ENVELOPE,
+    avatarShape: "square",
     displayName: "あおい",
     roomCode: "ROOM1",
     type: "join_room",
@@ -101,9 +102,26 @@ const FIXTURES = {
       damage: 50,
       hpAfter: 950,
       resultId: "result-1",
-      scores: [{ playerId: "player-1", score: 100 }],
+      scores: [
+        {
+          counts: { close: 0, extra: 0, miss: 0, perfect: 10 },
+          playerId: "player-1",
+          score: 100,
+        },
+      ],
     },
     type: "round_resolved",
+  },
+  note_judged: {
+    ...ENVELOPE,
+    ...SCOPE,
+    eventId: "note-1",
+    inputSequence: 1,
+    occurredAtServerMonoMs: 1500,
+    playerId: "player-1",
+    serverMonoMs: 1500,
+    type: "note_judged",
+    verdict: "perfect",
   },
   schedule_committed: {
     ...ENVELOPE,
@@ -127,8 +145,8 @@ const FIXTURES = {
 } satisfies Record<ProtocolMessageType, Record<string, unknown>>;
 
 describe("プロトコルメッセージの検証", () => {
-  it("全20種の最小有効形が通り、往復で同じ内容になる", () => {
-    expect(Object.keys(FIXTURES)).toHaveLength(20);
+  it("全21種の最小有効形が通り、往復で同じ内容になる", () => {
+    expect(Object.keys(FIXTURES)).toHaveLength(21);
     for (const [type, fixture] of Object.entries(FIXTURES)) {
       const result = validateMessage(fixture);
       expect(result.ok, type).toBe(true);
@@ -314,7 +332,21 @@ describe("プロトコルメッセージの検証", () => {
 });
 
 describe("displayNameの正規化と検証", () => {
-  const base = { ...ENVELOPE, roomCode: "ROOM1", type: "join_room" };
+  const base = {
+    ...ENVELOPE,
+    avatarShape: "square",
+    roomCode: "ROOM1",
+    type: "join_room",
+  };
+
+  it("avatarShapeが欠損・未知ならINVALID_AVATARで拒否する", () => {
+    const { avatarShape: _avatarShape, ...missing } = FIXTURES.join_room;
+    expect(validateMessage(missing).ok).toBe(false);
+    expect(validateMessage({ ...missing, avatarShape: "star" })).toEqual({
+      errors: [{ code: "INVALID_AVATAR", path: "avatarShape" }],
+      ok: false,
+    });
+  });
 
   it("NFKC・trimして1〜12コードポイントを受理する", () => {
     const full = validateMessage({ ...base, displayName: "  ＡＯＩ  " });
