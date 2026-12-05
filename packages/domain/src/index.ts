@@ -40,6 +40,26 @@ export {
   asRoomId,
   asRoundId,
 } from "./ids.js";
+export { normalizeReading } from "./morse/normalize-reading.js";
+export type {
+  Pattern,
+  PatternError,
+  PatternErrorCode,
+  PatternMark,
+  PatternNote,
+  PatternRest,
+  PatternResult,
+  PatternTiming,
+} from "./morse/pattern.js";
+export { createPattern } from "./morse/pattern.js";
+export {
+  beatDurationMs,
+  countInDurationMs,
+  UNITS_PER_BEAT,
+  unitDurationMs,
+  unitsToMs,
+} from "./morse/timing.js";
+export { WABUN as WABUN_SYMBOLS } from "./morse/wabun.js";
 export type {
   AssignmentPolicy,
   AssignmentPolicyId,
