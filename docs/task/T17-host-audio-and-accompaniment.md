@@ -1,10 +1,10 @@
 ---
 id: T17
 title: "L-07: ホスト音声（お手本・伴奏クリック）と実入力を仮UIへ接続する"
-status: 未着手
+status: 完了
 depends_on: T16
 issue: "#45 https://github.com/mutyuki/MorseRhythm/issues/45"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 `packages/browser-runtime/src/audio/` に `AudioOutputPort`（`prepare / schedule / stop / readiness`）の実装を作る。ホストのユーザー操作（`enableHostAudio`）で `AudioContext` を再開し、お手本と伴奏を同じ音声時計の将来時刻へ `start(when)` で予約する。伴奏は `AccompanimentPlan`（4/4、各拍に1音、1拍目 `accent`・2〜4拍目 `weak`、カウントは入力枠の前に `countIn`）を生成し、`AccompanimentRenderer` が役割ID `accent / weak / countIn` を `soundMap` 経由で合成クリックへ対応させて鳴らす。論理層には拍位置と役割だけを置き、音色名・周波数・波形・音量・音源パスを入れない。`soundMap` の対応先を別音源へ差し替えても、拍時刻・強弱の並び・採点・`GameClient`/`RoundView` の型が変わらないことをテスト用レンダラーで確認する。カウントは採点対象にしない。停止・`dispose` で予約・保持・残響を破棄し、`AudioContext` の状態異常は `RuntimeFault` として通知する。参加者側の入力では音を鳴らさず、`InputFeedbackPort` で押下状態だけを即時反映する。仮UIの参加者面に実入力（スペースキー／大きなボタン）を接続し、お手本を聴いて演奏→採点まで通す。入力中も正解リズムバーを表示する。`getOutputTimestamp()` の本格利用はT25で行い、ここでは「未対応機器では診断に未対応と出す」に留める。

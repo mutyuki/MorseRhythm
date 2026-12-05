@@ -1,10 +1,10 @@
 ---
 id: T25
 title: "L-10: 将来時刻予約・commit・音声出力時刻対応を実装する"
-status: 未着手
+status: 完了
 depends_on: T17, T24
 issue: "#57 https://github.com/mutyuki/MorseRhythm/issues/57"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 `RoundPlan` に十分先の将来時刻を持たせ、ホストの `AudioPlanReady`（お手本と伴奏の予約可否）と参加者の `RoundPlanReady` を集めた後に `ScheduleCommitted` で確定し、ホストは commit を受けてから `AudioContext` へお手本・伴奏を予約する（未確定の音を先に鳴らさない）。commit が予定開始に間に合わない、音声が予約できない、端末が時刻表を受け取れない場合は、その `epoch` を実行せず新しい epoch で再準備し、古い予約（お手本・伴奏・カウント）を取消す（遅れた端末だけ別時刻で始めない）。`getOutputTimestamp()` が使える場合は音声時刻とサーバー時刻の対応を1回だけ適用し、出力遅延を二重加算しない。実行中のホスト音声停止は `RuntimeFault` として扱い、参加者のミスや通常敗北に変換しない。停止・再予約・取消しでお手本・伴奏のノードとタイマー、残響を残さない。

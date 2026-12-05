@@ -1,10 +1,10 @@
 ---
 id: T15
 title: "L-06: 仮UIで1戦を完走できるようにする"
-status: 未着手
+status: 完了
 depends_on: T14
 issue: "#35 https://github.com/mutyuki/MorseRhythm/issues/35"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 仮UIのホスト面（部屋作成・参加コード・参加者一覧・ready状態・音声有効化・戦闘開始・敵HP・問題数・フェーズ・得点とダメージ）と参加者面（参加・準備・お題・お手本/入力の区別・大きな押下ボタン・送信状況・自分の得点）を、T14の実 `GameClient` に接続する。開始ボタンは人数・全員ready・音声準備の3条件が揃うまで無効にし、押せない理由（`NOT_ENOUGH_PLAYERS / NOT_READY / AUDIO_UNAVAILABLE`）を表示する。音声はL-07までテスト用の準備完了スタブで、画面上に「音声は未実装（テスト用）」と明記する。模擬モードでは同一画面上で複数参加者を切り替えて演奏でき、実端末モードとは表示で区別する。参加者面に `RoundView` の `startUnits / durationUnits / 休符` から正解リズムバーを描画し、入力中も表示し続ける（バーの形は仮のCSSでよい）。実通信が未実装であることも画面上に明記し、無効操作を有効に見せない。

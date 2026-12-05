@@ -1,10 +1,10 @@
 ---
 id: T24
 title: "L-10: 時計同期（ClockProbe / ClockModel）と遅延注入を作る"
-status: 未着手
+status: 完了
 depends_on: T20
 issue: "#54 https://github.com/mutyuki/MorseRhythm/issues/54"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 `packages/browser-runtime/src/clock/` に `ClockProbe`（t1〜t4の往復標本、`serverMinusClient = ((t2−t1)+(t3−t4))/2`、`rtt = (t4−t1)−(t3−t2)`）と `ClockModel`（低RTT標本群の選択、外れ値除去、推定オフセット・不確かさ・有効期間・`clockModelId`）を実装する。変換式はラウンド開始前に固定し、演奏中に飛び替えない。再同期は問題間だけ行い、長期ドリフトは次ラウンドから反映する。テスト用Transportに片道遅延・上下非対称・ジッター・フレーム落ちを注入できるようにし、`performance.now()` 同士の直接引き算をしない（境界検査＋コードレビュー項目）。RTTが小さいことを誤差0の証拠にせず、不確かさとばらつきを `TimingView` に出す。

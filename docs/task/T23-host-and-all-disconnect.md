@@ -1,10 +1,10 @@
 ---
 id: T23
 title: "L-09: 全員切断・ホスト切断の終了と復帰・新規途中参加を実装する"
-status: 未着手
+status: 完了
 depends_on: T22
 issue: "#53 https://github.com/mutyuki/MorseRhythm/issues/53"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 接続中の有効参加者が0人になったら、未確定の集計と予定を取消し、`BattleEnded(reason=all_players_disconnected)` を一度だけ確定する。ホストが接続していてもプレイヤー0人なら終了し、ダメージを加算せず、0除算も通常敗北への置き換えもしない。ホストの切断を検出した場合は `BattleEnded(reason=host_disconnected)` を一度だけ確定し、参加者が残っていても戦闘を続けない。音声の正本と予約時刻の橋渡しがホスト端末にしかないため、ホストの引き継ぎ・再選出は行わない。未確定ラウンドは集計せず、確定済みHPは巻き戻さない。プレイヤーはその場で終了表示にし、復帰・再接続しても同じ戦闘は再開しない（新しい部屋を作る）。復帰者は資格を再確認して既存 `playerId` を再認証し、`pendingNextRound` と `eligibleFromRound` を持たせて次の問題から参加させる（進行中の問題の分母・対象者へ戻さない）。新規途中参加者は新IDを発行し、同じ `pendingNextRound` 契約で次問から参加、上限10人を守る。終了済み戦闘は復帰・新規参加で再開せず、最終問・勝負確定後も問題を追加しない。仮UIから指定者の切断・結果直前の切断・ホスト切断・復帰・途中参加を再現できるテスト操作を出す。

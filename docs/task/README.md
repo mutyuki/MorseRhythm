@@ -18,22 +18,26 @@
 | [T12](T12-damage-hp-and-outcome.md) | L-05: 有理数のダメージ蓄積・HP・勝敗判定を作る | 完了 | [#23](https://github.com/mutyuki/MorseRhythm/issues/23) |
 | [T13](T13-battle-state-machine.md) | L-05: 戦闘の状態遷移とコマンド処理を作る | 完了 | [#30](https://github.com/mutyuki/MorseRhythm/issues/30) |
 | [T14](T14-in-memory-transport-and-game-client.md) | L-06: インメモリTransportと実 `GameClient`・開始条件を作る | 完了 | [#33](https://github.com/mutyuki/MorseRhythm/issues/33) |
-| [T15](T15-debug-ui-battle-flow.md) | L-06: 仮UIで1戦を完走できるようにする | 未着手 | [#35](https://github.com/mutyuki/MorseRhythm/issues/35) |
-| [T16](T16-input-adapter.md) | L-07: ブラウザー入力アダプターを作る | 未着手 | [#41](https://github.com/mutyuki/MorseRhythm/issues/41) |
-| [T17](T17-host-audio-and-accompaniment.md) | L-07: ホスト音声（お手本・伴奏クリック）と実入力を仮UIへ接続する | 未着手 | [#45](https://github.com/mutyuki/MorseRhythm/issues/45) |
-| [T18](T18-protocol-validation.md) | L-08: 通信メッセージと実行時検証を作る | 未着手 | [#36](https://github.com/mutyuki/MorseRhythm/issues/36) |
-| [T19](T19-ws-room-server.md) | L-08: 部屋サーバー・認証・サーバー採点を実装する | 未着手 | [#42](https://github.com/mutyuki/MorseRhythm/issues/42) |
-| [T20](T20-websocket-transport.md) | L-08: WebSocket Transport と仮UIの接続表示を作る | 未着手 | [#46](https://github.com/mutyuki/MorseRhythm/issues/46) |
-| [T21](T21-command-queue-and-disconnect.md) | L-09: 単一処理列と切断（参加者・ホスト）の順序を実装する | 未着手 | [#47](https://github.com/mutyuki/MorseRhythm/issues/47) |
-| [T22](T22-attempt-ack-and-resend.md) | L-09: 提出ACK・再送・重複排除・遅着拒否を実装する | 未着手 | [#51](https://github.com/mutyuki/MorseRhythm/issues/51) |
-| [T23](T23-host-and-all-disconnect.md) | L-09: 全員切断・ホスト切断の終了と復帰・新規途中参加を実装する | 未着手 | [#53](https://github.com/mutyuki/MorseRhythm/issues/53) |
-| [T24](T24-clock-sync.md) | L-10: 時計同期（ClockProbe / ClockModel）と遅延注入を作る | 未着手 | [#54](https://github.com/mutyuki/MorseRhythm/issues/54) |
-| [T25](T25-scheduling-and-output-timestamp.md) | L-10: 将来時刻予約・commit・音声出力時刻対応を実装する | 未着手 | [#57](https://github.com/mutyuki/MorseRhythm/issues/57) |
-| [T26](T26-latency-diagnostics.md) | L-10: 同期・遅延の診断UIと「受信時刻で採点しない」検証を作る | 未着手 | [#59](https://github.com/mutyuki/MorseRhythm/issues/59) |
-| [T27](T27-https-wss-and-load-test.md) | L-11: HTTPS/WSS 検証構成と10人負荷試験を準備する | 未着手 | [#61](https://github.com/mutyuki/MorseRhythm/issues/61) |
+| [T15](T15-debug-ui-battle-flow.md) | L-06: 仮UIで1戦を完走できるようにする | 完了 | [#35](https://github.com/mutyuki/MorseRhythm/issues/35) |
+| [T16](T16-input-adapter.md) | L-07: ブラウザー入力アダプターを作る | 完了 | [#41](https://github.com/mutyuki/MorseRhythm/issues/41) |
+| [T17](T17-host-audio-and-accompaniment.md) | L-07: ホスト音声（お手本・伴奏クリック）と実入力を仮UIへ接続する | 完了 | [#45](https://github.com/mutyuki/MorseRhythm/issues/45) |
+| [T18](T18-protocol-validation.md) | L-08: 通信メッセージと実行時検証を作る | 完了 | [#36](https://github.com/mutyuki/MorseRhythm/issues/36) |
+| [T19](T19-ws-room-server.md) | L-08: 部屋サーバー・認証・サーバー採点を実装する | 完了 | [#42](https://github.com/mutyuki/MorseRhythm/issues/42) |
+| [T20](T20-websocket-transport.md) | L-08: WebSocket Transport と仮UIの接続表示を作る | 完了 | [#46](https://github.com/mutyuki/MorseRhythm/issues/46) |
+| [T21](T21-command-queue-and-disconnect.md) | L-09: 単一処理列と切断（参加者・ホスト）の順序を実装する | 完了 | [#47](https://github.com/mutyuki/MorseRhythm/issues/47) |
+| [T22](T22-attempt-ack-and-resend.md) | L-09: 提出ACK・再送・重複排除・遅着拒否を実装する | 完了 | [#51](https://github.com/mutyuki/MorseRhythm/issues/51) |
+| [T23](T23-host-and-all-disconnect.md) | L-09: 全員切断・ホスト切断の終了と復帰・新規途中参加を実装する | 完了 | [#53](https://github.com/mutyuki/MorseRhythm/issues/53) |
+| [T24](T24-clock-sync.md) | L-10: 時計同期（ClockProbe / ClockModel）と遅延注入を作る | 完了 | [#54](https://github.com/mutyuki/MorseRhythm/issues/54) |
+| [T25](T25-scheduling-and-output-timestamp.md) | L-10: 将来時刻予約・commit・音声出力時刻対応を実装する | 完了 | [#57](https://github.com/mutyuki/MorseRhythm/issues/57) |
+| [T26](T26-latency-diagnostics.md) | L-10: 同期・遅延の診断UIと「受信時刻で採点しない」検証を作る | 完了 | [#59](https://github.com/mutyuki/MorseRhythm/issues/59) |
+| [T27](T27-https-wss-and-load-test.md) | L-11: HTTPS/WSS 検証構成と10人負荷試験を準備する | 完了 | [#61](https://github.com/mutyuki/MorseRhythm/issues/61) |
 | [T28](T28-mobile-play.md) | L-11: 公開経路と携帯回線で実機試遊する（ユーザー承認が必要） | 未着手 | — |
 | [T29](T29-view-swap-and-contract-freeze.md) | L-12: 表示差し替え試験と公開契約の固定を行う | 未着手 | — |
 | [T30](T30-completion-gate.md) | L-12: ロジック層の完了ゲートを判定し手順書を整える | 未着手 | — |
 | [T31](T31-ci-workflow.md) | CI を GitHub Actions で整備する（補足タスク・L-xx外） | 完了 | [#25](https://github.com/mutyuki/MorseRhythm/issues/25) |
 | [T32](T32-taskfile.md) | Taskfile を既存 pnpm スクリプトの薄い入口として追加する（補足タスク・L-xx外） | 完了 | [#27](https://github.com/mutyuki/MorseRhythm/issues/27) |
-| [T33](T33-http-entry-hono.md) | HTTP 入口（Hono）と WS アップグレード基盤を作る（補足タスク・L-08前） | 未着手 | [#37](https://github.com/mutyuki/MorseRhythm/issues/37) |
+| [T33](T33-http-entry-hono.md) | HTTP 入口（Hono）と WS アップグレード基盤を作る（補足タスク・L-08前） | 完了 | [#37](https://github.com/mutyuki/MorseRhythm/issues/37) |
+| [T34](T34-ws-action-results-and-room-code.md) | /ws の操作応答と部屋コードを一本化する | 未着手 | — |
+| [T35](T35-round-timing-and-tick-wiring.md) | ラウンドの時刻・締切・フェーズ進行と server-runtime の接続を行う | 未着手 | — |
+| [T36](T36-real-client-and-ui-mode.md) | 実通信の GameClient を作り仮UIのモード切替と実入力を接続する | 未着手 | — |
+| [T37](T37-clock-audio-and-local-play.md) | 時計同期・ホスト音声予約・実測診断を接続しローカル HTTPS で1戦を確認する | 未着手 | — |

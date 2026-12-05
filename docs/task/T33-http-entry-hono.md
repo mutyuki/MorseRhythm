@@ -1,10 +1,10 @@
 ---
 id: T33
 title: "HTTP 入口（Hono）と WS アップグレード基盤を作る（補足タスク・L-08前）"
-status: 未着手
+status: 完了
 depends_on: none
 issue: "#37 https://github.com/mutyuki/MorseRhythm/issues/37"
-assignee: ""
+assignee: "Issue Developer"
 ---
 
 ## 内容

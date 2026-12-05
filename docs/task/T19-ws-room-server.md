@@ -1,10 +1,10 @@
 ---
 id: T19
 title: "L-08: 部屋サーバー・認証・サーバー採点を実装する"
-status: 未着手
+status: 完了
 depends_on: T18, T33
 issue: "#42 https://github.com/mutyuki/MorseRhythm/issues/42"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 T33 の Hono アプリ（`apps/server/src/http/app.ts`）に部屋の WS ルートを載せ、`apps/server/src/ws/` に部屋サーバーを作る。HTTP 入口・静的配信・`/healthz` は T33 の成果を使い、このタスクでは作らない。WS は部屋の作成・参加・準備・開始・提出・切断を扱う。ホスト資格と参加者資格はサーバーが発行し（推測困難なトークン）、本文の `role` / `playerId` を信用しない。接続認証は短命チケット（`POST /tickets` で発行し、`/ws` のアップグレード時に検証）を第一候補とし、トークンを URL クエリに置かない。T33 の `authorizeUpgrade` ポートへこの検証を差し込む。参加上限10はサーバーで判定し、参加URLに管理資格を含めない。部屋コードは表示用で、コードだけではホスト権限を得られない。`startBattle` はT14と同じ3条件（参加者1人以上・接続中の全員ready・ホスト音声準備済み）をサーバーでも再検証し、開始は1回だけにする。ホスト接続は専用の接続IDで追跡し、切断を検出したら `host_disconnected` の終了要求をT21の単一処理列へ渡す（このタスクでは終了処理の実装はT23へ委ねる）。`SubmitAttempt` の生入力はサーバーが保存済みClockModelで採点し（T24前は同一時計前提の暫定変換）、得点はサーバーだけが決める。`RoundResolved` を全接続端末へ同じ内容で配信する。メモリ内状態のみとし、再起動で部屋が消えることを前提にする（永続化しない）。ログに資格・秘密値を出さない。

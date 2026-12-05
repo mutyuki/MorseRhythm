@@ -1,10 +1,10 @@
 ---
 id: T16
 title: "L-07: ブラウザー入力アダプターを作る"
-status: 未着手
+status: 完了
 depends_on: T15
 issue: "#41 https://github.com/mutyuki/MorseRhythm/issues/41"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 `packages/browser-runtime/src/input/` に、`pointerdown/up/cancel`、`keydown/keyup`、`blur`、`visibilitychange` を正規化して `InputEdge`（sequence・press/release/cancel・端末単調時刻・所有者・時刻取得品質）を生成するアダプターを作る。1人につき同時保持は1つ（`pointerId` またはキーを所有者にし、別指の押下・解放を混ぜない）。キーリピート、重複解放、別所有者からの解放を無視し、`pointer capture` と window 側の解放検出でボタン外解放を拾う。`pointercancel / blur / visibilitychange` では保持解除とキャンセル記録を残し、通常解放と区別する（キャンセルを正解入力に変換しない）。入力枠終了時に開いている保持は枠末尾で切り、必ず解除する。記録はイベントハンドラー内で即時に行い、描画・通信の完了を待たない。`click` は採点に使わない。お手本フェーズ中の入力は採点対象に入れない（発生時刻とepochで後段が弾く）。

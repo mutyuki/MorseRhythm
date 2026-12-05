@@ -1,10 +1,10 @@
 ---
 id: T26
 title: "L-10: 同期・遅延の診断UIと「受信時刻で採点しない」検証を作る"
-status: 未着手
+status: 完了
 depends_on: T25
 issue: "#59 https://github.com/mutyuki/MorseRhythm/issues/59"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 仮UIの診断面に、同期標本（t1〜t4・RTT）・推定オフセットと不確かさ・時刻表（カウント/お手本/入力の開始終了）・伴奏計画の予約状態・提出期限・確定ID・除外理由・戦闘終了理由（`all_players_disconnected` / `host_disconnected`）・エラーを表示する。人工遅延（片道・非対称・ジッター）をスライダーで注入できるテスト操作を置き、実戦操作と分離する。同じ演奏を「遅延なし」と「片道200ms遅延」で送り、採点結果が変わらないこと（発生時刻基準）と、受信時刻基準で計算した場合の見かけの誤差を並べて表示する。`RoundView` のバーは時刻表から描画し、遅延注入でバーの時刻がずれないことを確認する。

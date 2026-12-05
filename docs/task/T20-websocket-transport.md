@@ -1,10 +1,10 @@
 ---
 id: T20
 title: "L-08: WebSocket Transport と仮UIの接続表示を作る"
-status: 未着手
+status: 完了
 depends_on: T19
 issue: "#46 https://github.com/mutyuki/MorseRhythm/issues/46"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 `packages/browser-runtime/src/transport/websocket.ts` に `TransportPort` の実装を作り、UIから `WebSocket` を直接触らせない。接続先URLは環境変数（`.env.example` に例を置き、実値・資格は含めない）から起動処理が受け取り、`GameClient` へ注入する。接続・切断・再接続の状態を `GameView.connection` に反映し、再接続時はまずsnapshotを取り直してから購読を再開する。仮UIのホスト面・参加者面に接続先と部屋コードを表示し、複数タブ・別ブラウザーから同じ部屋へ入れるようにする。`pnpm dev:v2` が web（Vite 5173）と server（Hono・3000）を同時に起動する形へ拡張し、開発時は `/ws` と `/healthz` を Vite から server へ proxy する（静的配信と `/healthz` の実装は T33 のものを使い、重複して作らない）。

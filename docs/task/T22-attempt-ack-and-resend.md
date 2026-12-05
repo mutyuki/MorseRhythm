@@ -1,10 +1,10 @@
 ---
 id: T22
 title: "L-09: 提出ACK・再送・重複排除・遅着拒否を実装する"
-status: 未着手
+status: 完了
 depends_on: T21
 issue: "#51 https://github.com/mutyuki/MorseRhythm/issues/51"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 `SubmitAttempt` に対して `AttemptAck`（attemptId・受付revision）を返し、同じ `attemptId` と同じ内容の再送は同じACKを返して一度だけ採用する。確定前の内容変更は `ATTEMPT_CONFLICT` で拒否し、別の再送として受理しない。確定後の再送・遅着・旧 `epoch`・旧 `battleId` は `STALE_ATTEMPT` / `INVALID_EPOCH` で拒否し、ダメージを増やさない。接続中の未提出は `pending`、切断は `disconnected`、受付済みは `submitted`、当問除外は `excluded` として別状態で保持し、診断面へ出す。収集期限は「入力終了時刻」と「通信回収猶予」を別値で持ち、期限満了時の未着は空演奏0点として扱い、分母から除外しない（除外すると残りが有利になるため）。期限制御は偽時計で検証する。

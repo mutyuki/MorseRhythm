@@ -1,10 +1,10 @@
 ---
 id: T27
 title: "L-11: HTTPS/WSS 検証構成と10人負荷試験を準備する"
-status: 未着手
+status: 完了
 depends_on: T26
 issue: "#61 https://github.com/mutyuki/MorseRhythm/issues/61"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 公開経路で使う前提の技術準備として、`WSS_BASE_URL` 等を環境変数化し、リバースプロキシ（TLS終端）の設定例と起動手順を `docs/runbook/local-https.md` に書く。ローカル検証用に自己署名証明書での HTTPS/WSS 起動オプションを用意し（リバースプロキシ方式を基本に、`@hono/node-server` の `createServer` / `serverOptions` へ `node:https` のサーバーを渡す方式も選べるようにする）、秘密鍵・証明書・資格をリポジトリへコミットしない（`.gitignore` と `.env.example` のみ）。ヘルスチェックは T33 で実装済みの `/healthz` を前提にし、新設しない（負荷試験の到達確認に使う）。10人の自動クライアント負荷試験スクリプト（満点入力・計測ログ）を `scripts/load-test/` に作る。実測の記録テンプレート（RTT/ジッター・時計不確かさ・出力推定・タップ誤差・1問の所要時間・撃破時間・20問終了時間・機種/回線/距離）を用意する。公開先の選定・契約・公開実行はこのタスクに含めない。
