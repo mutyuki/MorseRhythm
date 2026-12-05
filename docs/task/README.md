@@ -25,7 +25,7 @@
 | [T19](T19-ws-room-server.md) | L-08: 部屋サーバー・認証・サーバー採点を実装する | 未着手 | [#42](https://github.com/mutyuki/MorseRhythm/issues/42) |
 | [T20](T20-websocket-transport.md) | L-08: WebSocket Transport と仮UIの接続表示を作る | 未着手 | [#46](https://github.com/mutyuki/MorseRhythm/issues/46) |
 | [T21](T21-command-queue-and-disconnect.md) | L-09: 単一処理列と切断（参加者・ホスト）の順序を実装する | 未着手 | [#47](https://github.com/mutyuki/MorseRhythm/issues/47) |
-| [T22](T22-attempt-ack-and-resend.md) | L-09: 提出ACK・再送・重複排除・遅着拒否を実装する | 未着手 | — |
+| [T22](T22-attempt-ack-and-resend.md) | L-09: 提出ACK・再送・重複排除・遅着拒否を実装する | 未着手 | [#51](https://github.com/mutyuki/MorseRhythm/issues/51) |
 | [T23](T23-host-and-all-disconnect.md) | L-09: 全員切断・ホスト切断の終了と復帰・新規途中参加を実装する | 未着手 | — |
 | [T24](T24-clock-sync.md) | L-10: 時計同期（ClockProbe / ClockModel）と遅延注入を作る | 未着手 | — |
 | [T25](T25-scheduling-and-output-timestamp.md) | L-10: 将来時刻予約・commit・音声出力時刻対応を実装する | 未着手 | — |

@@ -64,7 +64,11 @@
     </button>
   </div>
   <p class="hint">
-    音声は未実装（テスト用の準備完了スタブ）。実通信は L-08 で実装します。
+    {status.audioFault
+      ? `音声エラー: ${status.audioFault}（採点・HPは変わりません）`
+      : status.audioEnabled
+        ? "実音声: お手本と伴奏クリックを予約します（入力音は鳴りません）"
+        : "「音声を有効化」でAudioContextを開始します。"}
   </p>
 
   <div class="actions">
@@ -97,7 +101,7 @@
           {#if status.participants.length === 0}—{/if}
         </td>
       </tr>
-      <tr><th scope="row">音声</th><td>{status.audioEnabled ? "準備完了（テスト用）" : "未準備"}</td></tr>
+      <tr><th scope="row">音声</th><td>{status.audioEnabled ? "準備完了（実音声）" : "未準備"}</td></tr>
       <tr><th scope="row">フェーズ</th><td>{PHASE_LABELS[view.phase] ?? view.phase}（{view.phase}）</td></tr>
       <tr>
         <th scope="row">問題数</th>

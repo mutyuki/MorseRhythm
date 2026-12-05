@@ -3,7 +3,7 @@ id: T22
 title: "L-09: 提出ACK・再送・重複排除・遅着拒否を実装する"
 status: 未着手
 depends_on: T21
-issue: ""
+issue: "#51 https://github.com/mutyuki/MorseRhythm/issues/51"
 assignee: ""
 ---
 ## 内容

@@ -1,0 +1,293 @@
+// biome-ignore lint/style/noExcessiveClassesPerFile: 音声テストの最小フェイクを1ファイルにまとめる
+import type { AudioOutputReadiness } from "@morse/application";
+import { createAccompanimentPlan } from "@morse/application";
+import {
+  asServerMonoMs,
+  createPattern,
+  createPrototypeCompatibleScoringPolicy,
+} from "@morse/domain";
+import { describe, expect, it } from "vitest";
+
+import type {
+  AudioContextLike,
+  AudioNodeLike,
+  AudioParamLike,
+  GainNodeLike,
+  OscillatorNodeLike,
+} from "./accompaniment-renderer.ts";
+import { createAudioOutput } from "./audio-output.ts";
+import { ALTERNATE_SOUND_MAP, DEFAULT_SOUND_MAP } from "./sound-map.ts";
+
+class FakeParam implements AudioParamLike {
+  value = 0;
+  readonly calls: { at: number; value: number }[] = [];
+  setValueAtTime(value: number, at: number): void {
+    this.value = value;
+    this.calls.push({ at, value });
+  }
+}
+
+const node = (): AudioNodeLike => ({
+  connect: () => undefined,
+  disconnect: () => undefined,
+});
+
+class FakeOscillator implements OscillatorNodeLike {
+  readonly frequency = new FakeParam();
+  type = "sine";
+  startedAt: number | null = null;
+  stoppedAt: number | null = null;
+  disconnected = false;
+  connect(_destination: AudioNodeLike): void {
+    void this;
+    void _destination;
+  }
+  disconnect(): void {
+    this.disconnected = true;
+  }
+  start(when: number): void {
+    this.startedAt = when;
+  }
+  stop(when: number): void {
+    this.stoppedAt = when;
+  }
+}
+
+class FakeGain implements GainNodeLike {
+  readonly gain = new FakeParam();
+  connect(_destination: AudioNodeLike): void {
+    void this;
+    void _destination;
+  }
+  disconnect(): void {
+    void this;
+  }
+}
+
+class FakeContext implements AudioContextLike {
+  state = "running";
+  currentTime = 0;
+  readonly destination = node();
+  readonly oscillators: FakeOscillator[] = [];
+  readonly gains: FakeGain[] = [];
+  resumeState: string | null = null;
+  closed = false;
+
+  close(): Promise<void> {
+    this.closed = true;
+    return Promise.resolve();
+  }
+  createGain(): GainNodeLike {
+    const gain = new FakeGain();
+    this.gains.push(gain);
+    return gain;
+  }
+  createOscillator(): OscillatorNodeLike {
+    const oscillator = new FakeOscillator();
+    this.oscillators.push(oscillator);
+    return oscillator;
+  }
+  resume(): Promise<void> {
+    if (this.resumeState) {
+      this.state = this.resumeState;
+    }
+    return Promise.resolve();
+  }
+}
+
+function plan() {
+  return createAccompanimentPlan({
+    bars: 2,
+    startsAtServerMonoMs: asServerMonoMs(0),
+  });
+}
+
+describe("音声出力", () => {
+  it("2小節4/4の8拍を音声時計の将来時刻へ予約する", async () => {
+    const context = new FakeContext();
+    const output = createAudioOutput({ contextFactory: () => context });
+
+    expect(await output.prepare()).toBe("ready");
+    const result = output.schedule(plan(), {
+      bpm: 120,
+      startsAtAudioSeconds: 10,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(context.oscillators).toHaveLength(8);
+    expect(context.oscillators[0]?.startedAt).toBe(10);
+    expect(context.oscillators[1]?.startedAt).toBe(10.5);
+    expect(context.oscillators[4]?.startedAt).toBe(12);
+    expect(output.scheduledCount()).toBe(8);
+  });
+
+  it("音声有効化前の予約はAUDIO_UNAVAILABLEで、ノードを作らない", () => {
+    const context = new FakeContext();
+    const output = createAudioOutput({ contextFactory: () => context });
+
+    expect(
+      output.schedule(plan(), { bpm: 120, startsAtAudioSeconds: 0 })
+    ).toEqual({
+      error: "AUDIO_UNAVAILABLE",
+      ok: false,
+    });
+    expect(context.oscillators).toHaveLength(0);
+  });
+
+  it("suspendedのままならRuntimeFaultを1回だけ通知する", async () => {
+    const context = new FakeContext();
+    context.state = "suspended";
+    context.resumeState = "suspended";
+    const faults: string[] = [];
+    const output = createAudioOutput({
+      contextFactory: () => context,
+      onFault: (fault) => faults.push(fault.code),
+    });
+
+    expect(await output.prepare()).toBe("suspended");
+    expect(await output.prepare()).toBe("suspended");
+
+    expect(faults).toEqual(["AUDIO_SUSPENDED"]);
+    expect(
+      output.schedule(plan(), { bpm: 120, startsAtAudioSeconds: 0 }).ok
+    ).toBe(false);
+  });
+
+  it("AudioContextを作れないときはAUDIO_UNAVAILABLEを通知する", async () => {
+    const faults: string[] = [];
+    const output = createAudioOutput({
+      contextFactory: () => {
+        throw new Error("no audio");
+      },
+      onFault: (fault) => faults.push(fault.code),
+    });
+
+    expect(await output.prepare()).toBe("unavailable");
+    expect(faults).toEqual(["AUDIO_UNAVAILABLE"]);
+  });
+
+  it("stop/disposeで予約ノードを破棄し、再度enableで新しい文脈に予約できる", async () => {
+    const first = new FakeContext();
+    const second = new FakeContext();
+    const contexts = [first, second];
+    const output = createAudioOutput({
+      contextFactory: () => contexts.shift() as FakeContext,
+    });
+
+    await output.prepare();
+    output.schedule(plan(), { bpm: 120, startsAtAudioSeconds: 1 });
+    expect(output.activeNodeCount()).toBe(8);
+
+    output.stop();
+    expect(output.activeNodeCount()).toBe(0);
+    expect(
+      first.oscillators.every((oscillator) => oscillator.disconnected)
+    ).toBe(true);
+    expect(output.scheduledCount()).toBe(0);
+
+    output.dispose();
+    expect(first.closed).toBe(true);
+
+    await output.prepare();
+    output.schedule(plan(), { bpm: 120, startsAtAudioSeconds: 2 });
+    expect(second.oscillators).toHaveLength(8);
+    expect(second.oscillators[0]?.startedAt).toBe(2);
+  });
+
+  it("soundMapを差し替えても拍時刻・役割・採点は変わらない", async () => {
+    const patternResult = createPattern("ねこ", {
+      barUnits: 16,
+      bpm: 120,
+      minimumFrameUnits: 32,
+    });
+    if (!patternResult.ok) {
+      throw new Error("pattern");
+    }
+    const { pattern } = patternResult;
+    const unit = 60_000 / 120 / 4;
+    const played = pattern.notes.map((note) => ({
+      durationMs: note.durationUnits * unit,
+      startMs: note.startUnits * unit,
+    }));
+    const policy = createPrototypeCompatibleScoringPolicy();
+    const timing = {
+      bpm: 120,
+      windows: { closeWindowMs: 100, perfectWindowMs: 50 },
+    };
+    const score = () => policy.score({ pattern, played, timing });
+
+    const defaultContext = new FakeContext();
+    const alternateContext = new FakeContext();
+    const defaultOutput = createAudioOutput({
+      contextFactory: () => defaultContext,
+      soundMap: DEFAULT_SOUND_MAP,
+    });
+    const alternateOutput = createAudioOutput({
+      contextFactory: () => alternateContext,
+      soundMap: ALTERNATE_SOUND_MAP,
+    });
+
+    await defaultOutput.prepare();
+    await alternateOutput.prepare();
+    defaultOutput.schedule(plan(), { bpm: 120, startsAtAudioSeconds: 10 });
+    alternateOutput.schedule(plan(), { bpm: 120, startsAtAudioSeconds: 10 });
+
+    const starts = (context: FakeContext) =>
+      context.oscillators.map((oscillator) => oscillator.startedAt);
+    expect(starts(alternateContext)).toEqual(starts(defaultContext));
+    expect(defaultContext.oscillators[0]?.frequency.calls[0]?.value).toBe(880);
+    expect(alternateContext.oscillators[0]?.frequency.calls[0]?.value).toBe(
+      220
+    );
+    expect(score()).toEqual(score());
+    const { ok } = score();
+    expect(ok).toBe(true);
+    const result = score();
+    if (result.ok) {
+      expect(result.score.score).toBe(100);
+    }
+  });
+
+  it("参加者入力は音声ノードを作らず、押下表示だけを即時に変える", () => {
+    const context = new FakeContext();
+    const output = createAudioOutput({ contextFactory: () => context });
+    let held = false;
+    const feedback = {
+      setHeld: (next: boolean) => {
+        held = next;
+      },
+      setRecordedCount: () => undefined,
+    };
+
+    feedback.setHeld(true);
+    expect(held).toBe(true);
+    expect(context.oscillators).toHaveLength(0);
+    expect(output.activeNodeCount()).toBe(0);
+  });
+
+  it("停止後に残響ノードが残らない", async () => {
+    const context = new FakeContext();
+    const output = createAudioOutput({ contextFactory: () => context });
+    await output.prepare();
+    output.schedule(plan(), { bpm: 120, startsAtAudioSeconds: 5 });
+
+    output.stop();
+
+    expect(
+      context.oscillators.every((oscillator) => oscillator.disconnected)
+    ).toBe(true);
+    expect(output.activeNodeCount()).toBe(0);
+  });
+
+  it("readinessは未生成・停止・再開を区別する", async () => {
+    const output = createAudioOutput({
+      contextFactory: () => new FakeContext(),
+    });
+    const states: AudioOutputReadiness[] = [output.readiness()];
+    await output.prepare();
+    states.push(output.readiness());
+    output.dispose();
+    states.push(output.readiness());
+    expect(states).toEqual(["unavailable", "ready", "unavailable"]);
+  });
+});

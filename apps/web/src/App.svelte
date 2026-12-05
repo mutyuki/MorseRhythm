@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { GameView, ScoringResult } from "@morse/application";
+  import type { InputEdge } from "@morse/browser-runtime";
   import { onMount } from "svelte";
 
   import {
@@ -46,6 +47,10 @@
   let scoringSelected: ScoringScenario | null = $state(null);
   let scoringResult: ScoringResult | null = $state(null);
   let fixtureView = $state(client.getSnapshot());
+  let inputHeld = $state(false);
+  let inputCount = $state(0);
+  let realNotes: { durationMs: number; startMs: number }[] = [];
+  let pressClientMs: number | null = null;
 
   const MODE_DESCRIPTIONS: Record<Mode, string> = {
     mock: "1つの画面で複数人を模擬します（実通信は未使用）。",
@@ -61,6 +66,43 @@
 
   function selectParticipant(index: number) {
     selectedIndex = index;
+    realNotes = [];
+    inputCount = 0;
+    pressClientMs = null;
+    inputHeld = false;
+    refresh();
+  }
+
+  function handleInputEdge(edge: InputEdge) {
+    if (edge.kind === "press") {
+      inputHeld = true;
+      pressClientMs = edge.occurredAtClientMonoMs;
+      return;
+    }
+    if (edge.kind === "cancel") {
+      inputHeld = false;
+      pressClientMs = null;
+      return;
+    }
+    inputHeld = false;
+    if (pressClientMs === null) {
+      return;
+    }
+    const start = battle.inputStartClientMs() ?? 0;
+    const startMs = pressClientMs - start;
+    const durationMs = Math.max(0, edge.occurredAtClientMonoMs - pressClientMs);
+    pressClientMs = null;
+    if (startMs < 0) {
+      return;
+    }
+    realNotes.push({ durationMs, startMs });
+    inputCount += 1;
+  }
+
+  async function submitReal() {
+    await battle.submitReal(selectedIndex, realNotes);
+    realNotes = [];
+    inputCount = 0;
     refresh();
   }
 
@@ -164,6 +206,10 @@
     view={hostView}
   />
   <ParticipantPanel
+    inputCount={inputCount}
+    inputHeld={inputHeld}
+    onInputEdge={handleInputEdge}
+    onSubmitReal={submitReal}
     onJoin={() => run(() => battle.joinParticipant(selectedIndex))}
     onReady={() => run(() => battle.readyParticipant(selectedIndex))}
     onSelect={selectParticipant}

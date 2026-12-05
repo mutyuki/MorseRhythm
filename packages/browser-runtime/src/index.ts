@@ -1,4 +1,19 @@
 /** 公開入口。 */
+
+export type {
+  AccompanimentRenderer,
+  AudioContextLike,
+} from "./audio/accompaniment-renderer.ts";
+export { createOscillatorRenderer } from "./audio/accompaniment-renderer.ts";
+export type {
+  AudioOutput,
+  CreateAudioOutputOptions,
+} from "./audio/audio-output.ts";
+export { createAudioOutput } from "./audio/audio-output.ts";
+export type { ScheduledClick } from "./audio/audio-plan.ts";
+export { buildAudioSchedule } from "./audio/audio-plan.ts";
+export type { ClickSoundSpec, SoundMap } from "./audio/sound-map.ts";
+export { ALTERNATE_SOUND_MAP, DEFAULT_SOUND_MAP } from "./audio/sound-map.ts";
 export type {
   InputAdapter,
   InputAdapterOptions,
