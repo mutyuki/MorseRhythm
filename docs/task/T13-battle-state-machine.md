@@ -1,10 +1,10 @@
 ---
 id: T13
 title: "L-05: 戦闘の状態遷移とコマンド処理を作る"
-status: 未着手
+status: 完了
 depends_on: T12
 issue: "#30 https://github.com/mutyuki/MorseRhythm/issues/30"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 `packages/application/src/room/` に、`BattleState`（フェーズ: lobby / prepare / question / count / example / perform / collect / resolve / ended）と、コマンド（`StartBattle / PrepareRound / SubmitAttempt / ResolveRound / AcknowledgeResult`）から次状態と効果（予定・通知）を返す純粋な reducer を作る。`StartBattle` は lobby からの1回だけ受理し、開始後は lobby へ戻らない（2回目は `INVALID_PHASE`）。開始条件の判定（人数・ready・音声）はT14が持ち、ここでは受け取った開始コマンドの順序と1回性だけを守る。1ラウンドのHP更新は `ResolveRound` で1回だけ行い、同じ `roundId + revision` の再実行は同じ結果を返してダメージを二重適用しない。フェーズ違反の提出・確定は `INVALID_PHASE` で拒否する。`maxRounds` 到達時の敗北判定と、最終問での勝利優先をT12の関数で行う。終了後（勝利・敗北・`BattleEnded` の各理由）は提出・確定を受け付けない。仮UIにテスト用Driver（参加者の得点を明示注入して1/2/10人で進める）を提供し、実戦操作と分離する。

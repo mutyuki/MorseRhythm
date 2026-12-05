@@ -15,9 +15,9 @@
 | [T09](T09-assignment-policies.md) | L-03: 割当Policy（Shared / FixedDifficulty）と参加者別 Assignment を作る | 完了 | [#18](https://github.com/mutyuki/MorseRhythm/issues/18) |
 | [T10](T10-scoring-policy.md) | L-04: 現行互換の採点Policyを実装する | 完了 | [#20](https://github.com/mutyuki/MorseRhythm/issues/20) |
 | [T11](T11-scoring-debug-ui.md) | L-04: 採点を試せる仮UI（正解・ズレ・抜け・余分）を作る | 完了 | [#22](https://github.com/mutyuki/MorseRhythm/issues/22) |
-| [T12](T12-damage-hp-and-outcome.md) | L-05: 有理数のダメージ蓄積・HP・勝敗判定を作る | 未着手 | [#23](https://github.com/mutyuki/MorseRhythm/issues/23) |
-| [T13](T13-battle-state-machine.md) | L-05: 戦闘の状態遷移とコマンド処理を作る | 未着手 | [#30](https://github.com/mutyuki/MorseRhythm/issues/30) |
-| [T14](T14-in-memory-transport-and-game-client.md) | L-06: インメモリTransportと実 `GameClient`・開始条件を作る | 未着手 | [#33](https://github.com/mutyuki/MorseRhythm/issues/33) |
+| [T12](T12-damage-hp-and-outcome.md) | L-05: 有理数のダメージ蓄積・HP・勝敗判定を作る | 完了 | [#23](https://github.com/mutyuki/MorseRhythm/issues/23) |
+| [T13](T13-battle-state-machine.md) | L-05: 戦闘の状態遷移とコマンド処理を作る | 完了 | [#30](https://github.com/mutyuki/MorseRhythm/issues/30) |
+| [T14](T14-in-memory-transport-and-game-client.md) | L-06: インメモリTransportと実 `GameClient`・開始条件を作る | 完了 | [#33](https://github.com/mutyuki/MorseRhythm/issues/33) |
 | [T15](T15-debug-ui-battle-flow.md) | L-06: 仮UIで1戦を完走できるようにする | 未着手 | [#35](https://github.com/mutyuki/MorseRhythm/issues/35) |
 | [T16](T16-input-adapter.md) | L-07: ブラウザー入力アダプターを作る | 未着手 | — |
 | [T17](T17-host-audio-and-accompaniment.md) | L-07: ホスト音声（お手本・伴奏クリック）と実入力を仮UIへ接続する | 未着手 | — |
@@ -34,5 +34,6 @@
 | [T28](T28-mobile-play.md) | L-11: 公開経路と携帯回線で実機試遊する（ユーザー承認が必要） | 未着手 | — |
 | [T29](T29-view-swap-and-contract-freeze.md) | L-12: 表示差し替え試験と公開契約の固定を行う | 未着手 | — |
 | [T30](T30-completion-gate.md) | L-12: ロジック層の完了ゲートを判定し手順書を整える | 未着手 | — |
-| [T31](T31-ci-workflow.md) | CI を GitHub Actions で整備する（補足タスク・L-xx外） | 未着手 | [#25](https://github.com/mutyuki/MorseRhythm/issues/25) |
-| [T32](T32-taskfile.md) | Taskfile を既存 pnpm スクリプトの薄い入口として追加する（補足タスク・L-xx外） | 未着手 | [#27](https://github.com/mutyuki/MorseRhythm/issues/27) |
+| [T31](T31-ci-workflow.md) | CI を GitHub Actions で整備する（補足タスク・L-xx外） | 完了 | [#25](https://github.com/mutyuki/MorseRhythm/issues/25) |
+| [T32](T32-taskfile.md) | Taskfile を既存 pnpm スクリプトの薄い入口として追加する（補足タスク・L-xx外） | 完了 | [#27](https://github.com/mutyuki/MorseRhythm/issues/27) |
+| [T33](T33-http-entry-hono.md) | HTTP 入口（Hono）と WS アップグレード基盤を作る（補足タスク・L-08前） | 未着手 | — |

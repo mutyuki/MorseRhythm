@@ -1,10 +1,10 @@
 ---
 id: T12
 title: "L-05: 有理数のダメージ蓄積・HP・勝敗判定を作る"
-status: 未着手
+status: 完了
 depends_on: T10
 issue: "#23 https://github.com/mutyuki/MorseRhythm/issues/23"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 `packages/domain/src/battle/` に、整数得点の合計と分母（有効参加者数）を保持する有理数型と、`damage = Σscore_i / N`、`nextHp = max(0, hp − damage)`、勝利（HP 0、最終問でも勝利優先）・敗北（`completedRounds >= maxRounds` かつ HP > 0）を実装する。HPは各ラウンドの整数得点合計と分母で正確に減算し、丸めたダメージを累積しない（内部単位に公開契約を依存させない）。`N = 0` は0除算せず `NO_ELIGIBLE_PLAYERS` を返し、通常敗北へ読み替えない。表示用の丸め（小数第1位など）は別関数にし、勝敗判定と分ける。`20` と `1000` は設定スナップショットからのみ取る。
