@@ -3,7 +3,7 @@ id: T15
 title: "L-06: 仮UIで1戦を完走できるようにする"
 status: 未着手
 depends_on: T14
-issue: ""
+issue: "#35 https://github.com/mutyuki/MorseRhythm/issues/35"
 assignee: ""
 ---
 ## 内容

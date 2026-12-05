@@ -3,7 +3,7 @@ id: T18
 title: "L-08: 通信メッセージと実行時検証を作る"
 status: 未着手
 depends_on: T03, T14
-issue: ""
+issue: "#36 https://github.com/mutyuki/MorseRhythm/issues/36"
 assignee: ""
 ---
 ## 内容
