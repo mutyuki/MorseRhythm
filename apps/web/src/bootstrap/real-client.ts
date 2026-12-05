@@ -1,5 +1,6 @@
 import type {
   ActionResult,
+  BattleEndReason,
   ClockModel,
   ClockSample,
   GameView,
@@ -45,6 +46,9 @@ export interface RealClientDiagnostics {
 export interface RealClientBundle {
   readonly controller: DebugBattleController;
   readonly diagnostics: () => RealClientDiagnostics;
+  readonly endReason: () => BattleEndReason | null;
+  readonly inputStartClientMs: () => number | null;
+  readonly joinAs: (displayName: string) => Promise<ActionResult>;
   readonly joinRoomCode: string | null;
   readonly view: () => GameView;
 }
@@ -87,6 +91,7 @@ export function createRealClient(
   void probe();
   const listeners = new Set<() => void>();
   let inputStartClientMs: number | null = null;
+  let endReason: BattleEndReason | null = null;
   let lastPhase: string | null = null;
   let audioEnabled = false;
   let ready = false;
@@ -206,6 +211,14 @@ export function createRealClient(
 
   client.subscribeEffects((event) => {
     const { type } = event as { readonly type?: string };
+    if (type === "battle_ended") {
+      endReason =
+        (event as { readonly reason?: BattleEndReason }).reason ?? null;
+      for (const listener of [...listeners]) {
+        listener();
+      }
+      return;
+    }
     if (type !== "round_scheduled" && type !== "schedule_committed") {
       return;
     }
@@ -244,8 +257,29 @@ export function createRealClient(
     });
   });
 
+  const joinAs = async (displayName: string): Promise<ActionResult> => {
+    if (!roomCode) {
+      return { error: "INVALID_PHASE", ok: false };
+    }
+    const joined = await client.actions.joinRoom(roomCode, displayName);
+    if (!joined.ok) {
+      return joined;
+    }
+    const result = await readyParticipantAction();
+    return result.ok ? joined : result;
+  };
+
   return {
     controller,
+    endReason: () => endReason,
+    inputStartClientMs: () => {
+      const view = client.getSnapshot();
+      if (!(clockModel && view.round)) {
+        return inputStartClientMs;
+      }
+      return view.round.inputWindow.startsAtServerMonoMs - clockModel.offsetMs;
+    },
+    joinAs,
     diagnostics: () => ({
       clockOffsetMs: clockModel?.offsetMs ?? null,
       rttMs: clockModel ? clockModel.uncertaintyMs * 2 : null,

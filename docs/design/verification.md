@@ -98,3 +98,5 @@
 ゲートが揃った後に正式UI層のタスクを設計する。この段階では画面構成、アセット制作、PixiJS導入、アニメーション制作の作業順を確定しない。
 
 - 本番ホスト画面は1920×1080・1280×720・1024×576で`scrollHeight <= innerHeight`（スクロールなし）を確認し、QRが`${joinOrigin}/join/<roomCode>`を指すこと、localhost警告と`VITE_JOIN_ORIGIN`上書き、カウント→お手本→伴奏の順を実機で確認する。
+
+- `/join/:roomCode` から名前だけで参加し、自動ready・演奏・結果まで同一URLで進むことを到達点に追加する。
