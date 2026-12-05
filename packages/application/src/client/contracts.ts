@@ -54,7 +54,12 @@ export type ActionErrorCode = (typeof ACTION_ERROR_CODES)[number];
 
 /** 操作の結果。成功か、表示文言を持たないエラーコードだけを返す。 */
 export type ActionResult =
-  | { readonly ok: true }
+  | {
+      readonly ok: true;
+      /** 部屋作成・参加の成功時に返す表示用コード。 */
+      readonly roomCode?: string;
+      readonly roomId?: string;
+    }
   | { readonly ok: false; readonly error: ActionErrorCode };
 
 /** 押下・解放・キャンセルの種別。 */
@@ -332,6 +337,7 @@ export interface GameView {
   readonly players: readonly PlayerView[];
   readonly revision: number;
   readonly role: PlayerRole;
+  readonly roomCode: string | null;
   readonly roomId: RoomId | null;
   readonly round: RoundView | null;
   readonly roundId: RoundId | null;

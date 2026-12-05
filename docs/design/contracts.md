@@ -31,7 +31,7 @@ interface GameActions {
 
 `GameActions`の一覧はゲーム操作と実行環境の入口。ホスト専用操作と参加者専用操作を型・実行時の両方で分ける。`acknowledgeResult`は確認を通知するだけで、UIが次の問題の開始時刻を決めるものではない。進行方法・時間はタイミング方針で決める。
 
-`ActionResult`は成功または安定したエラーコードを返す。例: `ROOM_FULL / NOT_HOST / NOT_READY / INVALID_PHASE / AUDIO_UNAVAILABLE / CONFIG_INCOMPLETE`。表示メッセージはUI側で編集可能にする。
+`ActionResult`は成功または安定したエラーコードを返す。例: `ROOM_FULL / NOT_HOST / NOT_READY / INVALID_PHASE / AUDIO_UNAVAILABLE / CONFIG_INCOMPLETE`。表示メッセージはUI側で編集可能にする。`/ws` の操作応答はクライアントの `requestId` を保持し、成功時も `action_result`、失敗時は `Error`（同じ `requestId` と安定コード）で返す。表示用の部屋コードは `GameView.roomCode` と `/tickets` 応答で受け取り、内部の `roomId` と区別する。
 
 `InputSignal`は入力所有者ID、イベント発生時刻、時刻の基準、入力種別というプリミティブなデータだけを持つ。DOMイベントそのものをドメインへ渡さない。ブラウザー入力アダプターが正規化し、UIは押下・解放の転送に専念する。
 
@@ -39,7 +39,7 @@ interface GameActions {
 
 | モデル | 必須の情報 |
 |---|---|
-| `GameView` | role、接続状態、roomId、battleId、roundId、epoch、revision、phase、操作可否 |
+| `GameView` | role、接続状態、roomCode・roomId（表示用コードと内部IDを区別）、battleId、roundId、epoch、revision、phase、操作可否 |
 | `BossView` | bossId、現在HP、最大HP、直前ダメージ |
 | `RoundView` | 完了問題数、最大問題数、自分の割当、お手本計画、伴奏計画、入力開始・終了時刻、BPM、正解リズムの単位上の開始・長さ・休符、入力中のバー表示可否 |
 | `PlayerView` | playerId、接続状態、その問の対象/除外、次問参加待ち、参加可能な問題番号、自分の100点満点得点、送信・受付状態 |

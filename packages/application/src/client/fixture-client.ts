@@ -69,6 +69,7 @@ interface FixtureState {
   connection: ConnectionState;
   phase: BattlePhase;
   revision: number;
+  roomCode: string | null;
   roomId: RoomId | null;
   serverNowMs: number;
 }
@@ -123,6 +124,7 @@ function viewOf(state: FixtureState): GameView {
     role: "host",
     round: null,
     roundId: FIXTURE_ROUND_ID,
+    roomCode: state.roomCode,
     roomId: state.roomId,
     selfPlayerId: FIXTURE_PLAYER_ID,
     timing: {
@@ -148,6 +150,7 @@ export function createFixtureClient(
     connection: "offline",
     phase: "lobby",
     revision: 0,
+    roomCode: null,
     roomId: null,
     serverNowMs: 0,
   };

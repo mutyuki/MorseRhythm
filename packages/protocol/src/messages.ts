@@ -14,6 +14,8 @@ export interface MessageEnvelope {
   readonly connectionSessionId: string;
   readonly messageId: string;
   readonly protocolVersion: "1";
+  /** クライアントの操作要求ID。応答の対応付けに使う。 */
+  readonly requestId?: number;
 }
 
 /** 戦闘中の操作に付くスコープ。 */

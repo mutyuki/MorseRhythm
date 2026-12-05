@@ -68,8 +68,17 @@ function sendTo(
   socket.send(JSON.stringify({ ...message, ...envelope(sessionId) }));
 }
 
-function sendError(socket: SocketPort, sessionId: string, code: string) {
-  sendTo(socket, sessionId, { code, type: "error" });
+function sendError(
+  socket: SocketPort,
+  sessionId: string,
+  code: string,
+  requestId?: number
+) {
+  sendTo(socket, sessionId, {
+    code,
+    ...(requestId === undefined ? {} : { requestId }),
+    type: "error",
+  });
 }
 
 /** 入力エッジを採点用の押下・保持へ変換する。得点はサーバーだけが決める。 */
@@ -143,6 +152,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     const transport = state.room.engine.connect(sessionId);
     const connection: Connection = { playerId: null, sessionId, transport };
 
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: engineの応答種別ごとの分岐を1箇所に保つ
     transport.subscribe((engineMessage) => {
       if (engineMessage.type === "snapshot") {
         const snapshot = engineMessage.snapshot as {
@@ -159,8 +169,26 @@ export function createRoomService(registry: RoomRegistry): RoomService {
         return;
       }
       if (engineMessage.type === "action_result") {
-        if (!engineMessage.result.ok) {
-          sendError(socket, connection.sessionId, engineMessage.result.error);
+        if (engineMessage.requestId <= 0) {
+          return;
+        }
+        if (engineMessage.result.ok) {
+          sendTo(socket, connection.sessionId, {
+            requestId: engineMessage.requestId,
+            result: {
+              ok: true,
+              roomCode: state.room.code,
+              roomId: state.room.roomId,
+            },
+            type: "action_result",
+          });
+        } else {
+          sendError(
+            socket,
+            connection.sessionId,
+            engineMessage.result.error,
+            engineMessage.requestId
+          );
         }
         return;
       }
@@ -204,12 +232,8 @@ export function createRoomService(registry: RoomRegistry): RoomService {
 
     state.connections.set(socket, connection);
     socketRooms.set(socket, state);
-
-    if (role === "host") {
-      transport.send({ requestId: 1, type: "create_room" });
-    } else {
-      transport.send({ requestId: 1, roomCode, type: "join_room" });
-    }
+    void role;
+    void roomCode;
     return connection;
   };
 
@@ -286,19 +310,27 @@ export function createRoomService(registry: RoomRegistry): RoomService {
         }
 
         const state = stateOf(room);
+        const requestId =
+          (message as { readonly requestId?: number }).requestId ?? 0;
         let connection = state.connections.get(socket);
 
         if (!connection) {
           if (message.type === "join_room") {
             if (ticket.role !== "participant") {
-              sendError(socket, fallbackSession, "NOT_HOST");
+              sendError(socket, fallbackSession, "NOT_HOST", requestId);
               return;
             }
             connection = attach(state, socket, "participant", message.roomCode);
+            connection.transport.send({
+              requestId,
+              roomCode: message.roomCode,
+              type: "join_room",
+            });
           } else if (ticket.role === "host") {
             connection = attach(state, socket, "host", room.code);
+            connection.transport.send({ requestId: 0, type: "create_room" });
           } else {
-            sendError(socket, fallbackSession, "INVALID_MESSAGE");
+            sendError(socket, fallbackSession, "INVALID_MESSAGE", requestId);
             return;
           }
           return;
@@ -306,18 +338,35 @@ export function createRoomService(registry: RoomRegistry): RoomService {
 
         switch (message.type) {
           case "create_room":
+            sendTo(socket, connection.sessionId, {
+              requestId,
+              result: {
+                ok: true,
+                roomCode: state.room.code,
+                roomId: state.room.roomId,
+              },
+              type: "action_result",
+            });
+            return;
           case "join_room":
+            sendError(socket, connection.sessionId, "INVALID_PHASE", requestId);
             return;
           case "ready":
-            connection.transport.send({ requestId: 2, type: "ready" });
+            connection.transport.send({
+              requestId,
+              type: "ready",
+            });
             return;
           case "start_battle":
-            connection.transport.send({ requestId: 2, type: "start_battle" });
+            connection.transport.send({
+              requestId,
+              type: "start_battle",
+            });
             return;
           case "audio_ready":
             if (message.audioReady) {
               connection.transport.send({
-                requestId: 2,
+                requestId,
                 type: "enable_host_audio",
               });
             }
@@ -384,7 +433,8 @@ export function createRoomService(registry: RoomRegistry): RoomService {
         }
         const state = stateOf(room);
         if (!state.connections.has(socket)) {
-          attach(state, socket, "host", room.code);
+          const connection = attach(state, socket, "host", room.code);
+          connection.transport.send({ requestId: 0, type: "create_room" });
         }
       },
     };

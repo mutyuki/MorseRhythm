@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { RoomEngine } from "@morse/application";
 import { createRoomEngine } from "@morse/application";
 import type { Pattern, RoomId } from "@morse/domain";
@@ -93,7 +93,7 @@ const READINGS = [
   "つき",
 ];
 
-function createEngine(roomId: RoomId): RoomEngine {
+function createEngine(roomId: RoomId, roomCode: string): RoomEngine {
   return createRoomEngine({
     audio: { isReady: () => true },
     bpm: BPM,
@@ -111,6 +111,7 @@ function createEngine(roomId: RoomId): RoomEngine {
         units: pattern.units,
       };
     }),
+    roomCode,
     roomId,
     scoreMax: 100,
     scoring: createPrototypeCompatibleScoringPolicy(),
@@ -156,8 +157,12 @@ export function createRoomRegistry(
     createRoom: () => {
       pruneExpired();
       const code = randomCode();
-      const roomId = asRoomId(code);
-      const room: RoomHandle = { code, engine: createEngine(roomId), roomId };
+      const roomId = asRoomId(`room-${randomUUID()}`);
+      const room: RoomHandle = {
+        code,
+        engine: createEngine(roomId, code),
+        roomId,
+      };
       rooms.set(roomId, room);
       roomsByCode.set(code, room);
       const base = issue({ role: "host", roomId });

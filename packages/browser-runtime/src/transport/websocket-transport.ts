@@ -135,7 +135,9 @@ export function createWebSocketTransport(
 
       if (parsed.type === "error") {
         const code = String(parsed.code ?? "UNKNOWN");
-        const [requestId] = [...pending.keys()];
+        const explicit =
+          typeof parsed.requestId === "number" ? parsed.requestId : undefined;
+        const requestId = explicit ?? [...pending.keys()][0];
         if (requestId !== undefined) {
           pending.delete(requestId);
           emit({
@@ -147,6 +149,23 @@ export function createWebSocketTransport(
         if (code === "UNAUTHORIZED") {
           fail(code);
           ws.close();
+        }
+        return;
+      }
+
+      if (parsed.type === "action_result") {
+        const { requestId } = parsed;
+        if (typeof requestId === "number" && pending.has(requestId)) {
+          pending.delete(requestId);
+          emit({
+            requestId,
+            result: parsed.result as {
+              readonly ok: true;
+              readonly roomCode?: string;
+              readonly roomId?: string;
+            },
+            type: "action_result",
+          });
         }
         return;
       }
@@ -220,6 +239,7 @@ export function createWebSocketTransport(
         epoch: typeof epoch === "number" ? epoch : 0,
         inputs: toProtocolInputs(message.played),
         roundId,
+        requestId: message.requestId,
         type: "submit_attempt",
       } as unknown as ProtocolClientMessage;
       queue(JSON.stringify(protocol));
@@ -231,7 +251,11 @@ export function createWebSocketTransport(
     let protocol: Record<string, unknown>;
     switch (message.type) {
       case "create_room":
-        protocol = { ...envelope(), type: "create_room" };
+        protocol = {
+          ...envelope(),
+          requestId: message.requestId,
+          type: "create_room",
+        };
         break;
       case "join_room":
         protocol = {
@@ -241,16 +265,33 @@ export function createWebSocketTransport(
         };
         break;
       case "ready":
-        protocol = { ...envelope(), type: "ready" };
+        protocol = {
+          ...envelope(),
+          requestId: message.requestId,
+          type: "ready",
+        };
         break;
       case "start_battle":
-        protocol = { ...envelope(), type: "start_battle" };
+        protocol = {
+          ...envelope(),
+          requestId: message.requestId,
+          type: "start_battle",
+        };
         break;
       case "enable_host_audio":
-        protocol = { ...envelope(), audioReady: true, type: "audio_ready" };
+        protocol = {
+          ...envelope(),
+          requestId: message.requestId,
+          audioReady: true,
+          type: "audio_ready",
+        };
         break;
       case "leave_room":
-        protocol = { ...envelope(), type: "leave_room" };
+        protocol = {
+          ...envelope(),
+          requestId: message.requestId,
+          type: "leave_room",
+        };
         break;
       default:
         pending.delete(message.requestId);

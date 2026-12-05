@@ -117,6 +117,22 @@ function waitFor(
 }
 
 let messageCounter = 0;
+function sendWithId(
+  client: Client,
+  body: Record<string, unknown>,
+  requestId: number
+): void {
+  client.socket.send(
+    JSON.stringify({
+      connectionSessionId: "session-test",
+      messageId: `msg-explicit-${requestId}`,
+      protocolVersion: "1",
+      requestId,
+      ...body,
+    })
+  );
+}
+
 function send(client: Client, body: Record<string, unknown>): void {
   messageCounter += 1;
   client.socket.send(
@@ -124,6 +140,7 @@ function send(client: Client, body: Record<string, unknown>): void {
       connectionSessionId: "session-test",
       messageId: `msg-${messageCounter}`,
       protocolVersion: "1",
+      requestId: messageCounter,
       ...body,
     })
   );
@@ -539,6 +556,84 @@ describe("実socketの部屋サーバー", () => {
       (await waitFor(client, (message) => message.type === "error")).code
     ).toBe("ROOM_NOT_FOUND");
     client.socket.close();
+  });
+
+  it("requestId付きの成功応答と部屋コードを返し、roomIdと区別する", async () => {
+    const roomTicket = await issueTicket("create_room");
+    const host = await connect(roomTicket.ticket as string);
+    const initial = snapshotOf(
+      await waitFor(host, (message) => message.type === "room_snapshot")
+    );
+    expect(typeof initial.roomCode).toBe("string");
+    expect(initial.roomId).not.toBe(initial.roomCode);
+
+    sendWithId(host, { type: "create_room" }, 500);
+    const created = await waitFor(
+      host,
+      (message) => message.type === "action_result" && message.requestId === 500
+    );
+    expect(created.result).toMatchObject({ ok: true });
+    expect((created.result as { roomCode?: string }).roomCode).toBe(
+      roomTicket.roomCode
+    );
+
+    const participant = await connect(
+      (await issueTicket("join")).ticket as string
+    );
+    sendWithId(
+      participant,
+      {
+        roomCode: roomTicket.roomCode,
+        type: "join_room",
+      },
+      501
+    );
+    expect(
+      (
+        await waitFor(
+          participant,
+          (message) =>
+            message.type === "action_result" && message.requestId === 501
+        )
+      ).result
+    ).toMatchObject({ ok: true });
+
+    sendWithId(participant, { type: "ready" }, 502);
+    sendWithId(host, { audioReady: true, type: "audio_ready" }, 505);
+    await waitFor(
+      host,
+      (message) => message.type === "action_result" && message.requestId === 505
+    );
+    sendWithId(host, { type: "start_battle" }, 503);
+    const readyResult = await waitFor(
+      participant,
+      (message) => message.type === "action_result" && message.requestId === 502
+    );
+    const startResult = await waitFor(
+      host,
+      (message) => message.type === "action_result" && message.requestId === 503
+    );
+    expect(readyResult.result).toMatchObject({ ok: true });
+    expect(startResult.result).toMatchObject({ ok: true });
+
+    sendWithId(participant, { type: "start_battle" }, 504);
+    const denied = await waitFor(
+      participant,
+      (message) => message.type === "error" && message.requestId === 504
+    );
+    expect(denied.code).toBe("NOT_HOST");
+
+    const joined = snapshotOf(
+      await waitFor(
+        host,
+        (message) =>
+          message.type === "room_snapshot" &&
+          (snapshotOf(message).players as unknown[]).length === 1
+      )
+    );
+    expect(joined.roomCode).toBe(roomTicket.roomCode);
+    host.socket.close();
+    participant.socket.close();
   });
 
   it("T33 の起動形でサーバーを上げ、実socketで1戦が通る", async () => {
