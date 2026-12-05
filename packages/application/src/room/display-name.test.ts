@@ -17,7 +17,7 @@ function setup() {
     bpm: 120,
     epoch: 1,
     maxHp: 1000,
-    maxPlayers: 10,
+    maxPlayers: 8,
     maxRounds: 3,
     questions: [
       {

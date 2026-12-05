@@ -261,7 +261,7 @@ export async function runLoadTest(options: LoadTestOptions) {
 
   const result = {
     clients: options.clients,
-    eleventhError: extraError.code ?? null,
+    overflowError: extraError.code ?? null,
     rounds: roundSummaries,
     roomCode,
   };
@@ -288,12 +288,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       ? (args[urlArgument + 1] ?? "http://127.0.0.1:3000")
       : "http://127.0.0.1:3000";
   const result = await runLoadTest({
-    clients: value("--clients", 10),
+    clients: value("--clients", 8),
     rounds: value("--rounds", 1),
     url,
   });
   console.log(JSON.stringify(result, null, 2));
-  if (result.eleventhError !== "ROOM_FULL") {
+  if (result.overflowError !== "ROOM_FULL") {
     process.exitCode = 1;
   }
 }

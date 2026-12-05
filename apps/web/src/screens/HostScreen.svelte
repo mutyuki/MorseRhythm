@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { GameView } from "@morse/application";
+  import { DEFAULT_BATTLE_CONFIG } from "@morse/content";
   import { onMount } from "svelte";
 
   import { connectRealClient } from "../bootstrap/real-client.js";
@@ -18,6 +19,7 @@
   >["controller"] | null>(null);
   let stop: (() => void) | null = null;
 
+  const maxPlayers = DEFAULT_BATTLE_CONFIG.maxPlayers;
   const localOnly = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/u.test(joinOrigin);
   const joinUrl = $derived(
     view?.roomCode ? `${joinOrigin}/join/${view.roomCode}` : ""
@@ -104,7 +106,7 @@
         {:else}
           <p>部屋を作成しています…</p>
         {/if}
-        <p class="count">参加者 {players.length} / 10</p>
+        <p class="count">参加者 {players.length} / {maxPlayers}</p>
         <ul class="players">
           {#each players as player (player.playerId)}
             <li>{nameOf(player)}</li>

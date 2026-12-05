@@ -54,16 +54,16 @@ proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade"; }
 3. `wss://` で接続状態が online になり、同じHP・問題・結果が見えることを確認する。
 4. 証明書不一致・平文 `ws://` では接続失敗が表示され、平文へ切り替わらないことを確認する。
 
-## 5. 10人負荷試験
+## 5. 8人負荷試験
 
 サーバー起動後:
 
 ```sh
-node scripts/load-test/run.ts --url http://127.0.0.1:3000 --clients 10 --rounds 1
+node scripts/load-test/run.ts --url http://127.0.0.1:3000 --clients 8 --rounds 1
 ```
 
-出力JSONに各ラウンドのHP、submit→resolveのmin/mean/max、配信のばらつき、11人目の
-`ROOM_FULL` が残る。10人は自動クライアントであり、実端末10台の試遊とは別に記録する。
+出力JSONに各ラウンドのHP、submit→resolveのmin/mean/max、配信のばらつき、9人目の
+`overflowError: "ROOM_FULL"` が残る。8人は自動クライアントであり、実端末8台の試遊とは別に記録する。
 
 ## 6. 公開前の残件
 

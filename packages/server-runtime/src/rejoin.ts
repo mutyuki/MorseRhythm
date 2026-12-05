@@ -23,10 +23,7 @@ export type RejoinResult =
  * 復帰は既存IDを再認証し、新規は新IDを発行する。どちらも当問には入れず、
  * 次問（currentRoundIndex + 1）から対象にする。終了済みは再開しない。
  */
-export function joinOrRejoin(
-  input: RejoinInput,
-  maxPlayers = 10
-): RejoinResult {
+export function joinOrRejoin(input: RejoinInput, maxPlayers = 8): RejoinResult {
   if (input.ended) {
     return { error: "BATTLE_ENDED", kind: "error" };
   }

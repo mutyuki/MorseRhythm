@@ -26,7 +26,7 @@ import { createAudioReadinessStub } from "./audio-readiness-stub.js";
 import { createInMemoryTransport } from "./in-memory-transport.js";
 
 export const DEBUG_ROOM_CODE = "ROOM1";
-const MAX_PARTICIPANTS = 10;
+const MAX_PARTICIPANTS = 8;
 const DEBUG_SEED = "debug-battle-seed";
 
 export interface DebugParticipant {

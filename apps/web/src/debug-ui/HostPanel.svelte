@@ -79,7 +79,7 @@
       全員提出（テスト）
     </button>
     <button onclick={onRunPerfect} type="button">
-      10人満点×10ラウンド（テスト）
+      8人満点×10ラウンド（テスト）
     </button>
   </div>
   {#if startReason}
@@ -89,7 +89,7 @@
   <table>
     <caption>部屋と戦闘の状態</caption>
     <tbody>
-      <tr><th scope="row">参加者</th><td>{status.participants.length}人（最大10人）</td></tr>
+      <tr><th scope="row">参加者</th><td>{status.participants.length}人（最大8人）</td></tr>
       <tr>
         <th scope="row">ready</th>
         <td>

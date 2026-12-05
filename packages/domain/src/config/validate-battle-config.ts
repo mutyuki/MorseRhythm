@@ -61,7 +61,7 @@ interface NumberField {
 }
 
 const NUMBER_FIELDS: readonly NumberField[] = [
-  { integer: true, key: "maxPlayers", max: 10, min: 1 },
+  { integer: true, key: "maxPlayers", max: 8, min: 1 },
   { integer: true, key: "maxRounds", min: 1 },
   { integer: false, key: "scoreMax", min: 1 },
   { integer: true, key: "perfectRoundsToDefeat", min: 1 },
