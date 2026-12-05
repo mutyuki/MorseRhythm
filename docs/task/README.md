@@ -13,7 +13,7 @@
 | [T07](T07-morse-pattern-and-timing.md) | L-03: 和文モールス変換・譜面・時間枠を移植する | 完了 | [#12](https://github.com/mutyuki/MorseRhythm/issues/12) |
 | [T08](T08-words-v1-content-and-selection.md) | L-03: `words.v1` 200語のコンテンツ読み込み・導出値検証・seed選択を作る | 完了 | [#15](https://github.com/mutyuki/MorseRhythm/issues/15) |
 | [T09](T09-assignment-policies.md) | L-03: 割当Policy（Shared / FixedDifficulty）と参加者別 Assignment を作る | 完了 | [#18](https://github.com/mutyuki/MorseRhythm/issues/18) |
-| [T10](T10-scoring-policy.md) | L-04: 現行互換の採点Policyを実装する | 未着手 | — |
+| [T10](T10-scoring-policy.md) | L-04: 現行互換の採点Policyを実装する | 未着手 | [#20](https://github.com/mutyuki/MorseRhythm/issues/20) |
 | [T11](T11-scoring-debug-ui.md) | L-04: 採点を試せる仮UI（正解・ズレ・抜け・余分）を作る | 未着手 | — |
 | [T12](T12-damage-hp-and-outcome.md) | L-05: 有理数のダメージ蓄積・HP・勝敗判定を作る | 未着手 | — |
 | [T13](T13-battle-state-machine.md) | L-05: 戦闘の状態遷移とコマンド処理を作る | 未着手 | — |

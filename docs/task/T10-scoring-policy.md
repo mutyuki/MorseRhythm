@@ -3,7 +3,7 @@ id: T10
 title: "L-04: 現行互換の採点Policyを実装する"
 status: 未着手
 depends_on: T09
-issue: ""
+issue: "#20 https://github.com/mutyuki/MorseRhythm/issues/20"
 assignee: ""
 ---
 ## 内容
