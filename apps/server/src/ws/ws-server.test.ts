@@ -558,6 +558,40 @@ describe("実socketの部屋サーバー", () => {
     client.socket.close();
   });
 
+  it("round_prepared / round_scheduled / schedule_committed を実配信する", async () => {
+    const roomTicket = await issueTicket("create_room");
+    const host = await connect(roomTicket.ticket as string);
+    await waitFor(host, (message) => message.type === "room_snapshot");
+    const participant = await joinAsParticipant(
+      (await issueTicket("join")).ticket as string,
+      roomTicket.roomCode as string
+    );
+    send(participant, { type: "ready" });
+    await waitFor(participant, (message) => message.type === "room_snapshot");
+    send(host, { audioReady: true, type: "audio_ready" });
+    await waitFor(host, (message) => message.type === "room_snapshot");
+    send(host, { type: "start_battle" });
+
+    const prepared = await waitFor(
+      host,
+      (message) => message.type === "round_prepared"
+    );
+    const scheduled = await waitFor(
+      host,
+      (message) => message.type === "round_scheduled"
+    );
+    const committed = await waitFor(
+      host,
+      (message) => message.type === "schedule_committed"
+    );
+    expect(prepared.roundId).toBeTruthy();
+    expect(scheduled.startsAtServerMonoMs).toBe(committed.startsAtServerMonoMs);
+    expect(typeof scheduled.startsAtServerMonoMs).toBe("number");
+
+    host.socket.close();
+    participant.socket.close();
+  }, 15_000);
+
   it("requestId付きの成功応答と部屋コードを返し、roomIdと区別する", async () => {
     const roomTicket = await issueTicket("create_room");
     const host = await connect(roomTicket.ticket as string);
