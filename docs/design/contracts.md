@@ -29,6 +29,8 @@ interface GameActions {
 }
 ```
 
+`availability`は操作ごとの可否の正本で、UIはこれだけを見て有効・無効を決める。フェーズ・役割・人数からの独自判定をUIへ複製しない。無効の理由は表示用の文言をUIが持ち、サーバーは実行時に再検証する。
+
 `GameActions`の一覧はゲーム操作と実行環境の入口。ホスト専用操作と参加者専用操作を型・実行時の両方で分ける。`startBattle`は`lobby`では初回、`ended`では同じ部屋の新しいbattleを始める。終了後からの開始は接続中の参加者を自動readyにし、席・図形・名前を保つ。`acknowledgeResult`は確認を通知するだけで、UIが次の問題の開始時刻を決めるものではない。進行方法・時間はタイミング方針で決める。
 
 `ActionResult`は成功または安定したエラーコードを返す。例: `ROOM_FULL / ROOM_NOT_FOUND / NOT_HOST / NOT_READY / INVALID_NAME / INVALID_AVATAR / INVALID_PHASE / AUDIO_UNAVAILABLE / CONFIG_INCOMPLETE`。表示メッセージはUI側で編集可能にする。`/ws` の操作応答はクライアントの `requestId` を保持し、成功時も `action_result`、失敗時は `Error`（同じ `requestId` と安定コード）で返す。表示用の部屋コードは `GameView.roomCode` と `/tickets` 応答で受け取り、内部の `roomId` と区別する。
@@ -39,10 +41,10 @@ interface GameActions {
 
 | モデル | 必須の情報 |
 |---|---|
-| `GameView` | role、接続状態、roomCode・roomId（表示用コードと内部IDを区別）、battleId、roundId、epoch、revision、phase、操作可否 |
+| `GameView` | role、接続状態、roomCode・roomId（表示用コードと内部IDを区別）、battleId、roundId、epoch、revision、phase、操作可否、勝敗（`won / lost / ended`） |
 | `BossView` | bossId、現在HP、最大HP、直前ダメージ |
 | `RoundView` | 完了問題数、最大問題数、自分の割当、お手本計画、伴奏計画、入力開始・終了時刻、BPM、正解リズムの単位上の開始・長さ・休符、入力中のバー表示可否 |
-| `PlayerView` | playerId、表示名、図形（`avatarShape`）、接続状態、その問の対象/除外、次問参加待ち、参加可能な問題番号、自分の100点満点得点、送信・受付状態 |
+| `PlayerView` | playerId、表示名、図形（`avatarShape`）、接続状態、その問の対象/除外、次問参加待ち、参加可能な問題番号、自分の100点満点得点、総スコア、送信・受付状態 |
 | `InputView` | 押しているか、受付中か、記録音数。押下の光は通信応答を待たず反映 |
 | `TimingView` | 現在の推定時刻、フェーズの開始・終了、同期の品質、音声の準備状態 |
 | `DiagnosticsView` | RTT、同期誤差の推定、提出期限、受信状況、除外理由、アダプターエラー |
@@ -89,6 +91,8 @@ HP変更は`RoundResolved`を作る前にサーバー側で完了させる。UI�
 | `RoundAttempt` | attemptId、roundId、epoch、assignmentId、clockModelId、連続した入力列、最終sequence |
 | `ClockModel` | 端末時刻→サーバー時刻の変換、採用標本、推定不確かさ、有効期間 |
 | `RoundResult` | resultId、対象者と除外者、個人得点、判定回数、合計・分母、正確なダメージ、HP前後、確定時刻 |
+| `BattleOutcome` | `won / lost / ended`。`ended`は全員切断・ホスト切断。HPやフェーズからUIが推測しない |
+| `totalScore` | 対象として参加した各ラウンドの100点満点得点の合計。途中参加・除外のラウンドは加算しない。再接続で不変 |
 
 転送用時刻は単位をフィールド名で区別する。`clientMonoMs / serverMonoMs / audioSeconds / offsetMs`を混同しない。表示時刻や記録日時以外に`Date.now()`を採点時計として使わない。
 
