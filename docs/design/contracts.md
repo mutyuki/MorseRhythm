@@ -29,9 +29,9 @@ interface GameActions {
 }
 ```
 
-`GameActions`の一覧はゲーム操作と実行環境の入口。ホスト専用操作と参加者専用操作を型・実行時の両方で分ける。`acknowledgeResult`は確認を通知するだけで、UIが次の問題の開始時刻を決めるものではない。進行方法・時間はタイミング方針で決める。
+`GameActions`の一覧はゲーム操作と実行環境の入口。ホスト専用操作と参加者専用操作を型・実行時の両方で分ける。`startBattle`は`lobby`では初回、`ended`では同じ部屋の新しいbattleを始める。終了後からの開始は接続中の参加者を自動readyにし、席・図形・名前を保つ。`acknowledgeResult`は確認を通知するだけで、UIが次の問題の開始時刻を決めるものではない。進行方法・時間はタイミング方針で決める。
 
-`ActionResult`は成功または安定したエラーコードを返す。例: `ROOM_FULL / NOT_HOST / NOT_READY / INVALID_PHASE / AUDIO_UNAVAILABLE / CONFIG_INCOMPLETE`。表示メッセージはUI側で編集可能にする。`/ws` の操作応答はクライアントの `requestId` を保持し、成功時も `action_result`、失敗時は `Error`（同じ `requestId` と安定コード）で返す。表示用の部屋コードは `GameView.roomCode` と `/tickets` 応答で受け取り、内部の `roomId` と区別する。
+`ActionResult`は成功または安定したエラーコードを返す。例: `ROOM_FULL / ROOM_NOT_FOUND / NOT_HOST / NOT_READY / INVALID_NAME / INVALID_AVATAR / INVALID_PHASE / AUDIO_UNAVAILABLE / CONFIG_INCOMPLETE`。表示メッセージはUI側で編集可能にする。`/ws` の操作応答はクライアントの `requestId` を保持し、成功時も `action_result`、失敗時は `Error`（同じ `requestId` と安定コード）で返す。表示用の部屋コードは `GameView.roomCode` と `/tickets` 応答で受け取り、内部の `roomId` と区別する。
 
 `InputSignal`は入力所有者ID、イベント発生時刻、時刻の基準、入力種別というプリミティブなデータだけを持つ。DOMイベントそのものをドメインへ渡さない。ブラウザー入力アダプターが正規化し、UIは押下・解放の転送に専念する。
 
@@ -42,7 +42,7 @@ interface GameActions {
 | `GameView` | role、接続状態、roomCode・roomId（表示用コードと内部IDを区別）、battleId、roundId、epoch、revision、phase、操作可否 |
 | `BossView` | bossId、現在HP、最大HP、直前ダメージ |
 | `RoundView` | 完了問題数、最大問題数、自分の割当、お手本計画、伴奏計画、入力開始・終了時刻、BPM、正解リズムの単位上の開始・長さ・休符、入力中のバー表示可否 |
-| `PlayerView` | playerId、表示名、接続状態、その問の対象/除外、次問参加待ち、参加可能な問題番号、自分の100点満点得点、送信・受付状態 |
+| `PlayerView` | playerId、表示名、図形（`avatarShape`）、接続状態、その問の対象/除外、次問参加待ち、参加可能な問題番号、自分の100点満点得点、送信・受付状態 |
 | `InputView` | 押しているか、受付中か、記録音数。押下の光は通信応答を待たず反映 |
 | `TimingView` | 現在の推定時刻、フェーズの開始・終了、同期の品質、音声の準備状態 |
 | `DiagnosticsView` | RTT、同期誤差の推定、提出期限、受信状況、除外理由、アダプターエラー |
@@ -77,6 +77,7 @@ HP変更は`RoundResolved`を作る前にサーバー側で完了させる。UI�
 | `BattleConfigSnapshot` | 設定の版・hash、最大人数、問題数、採点・ダメージ・割当・難易度方針。開始後不変 |
 | `Pattern` | 正規化した読み、単位上の開始・長さ、演奏枠。秒や画面座標を持たない |
 | `Assignment` | assignmentId、playerId、questionId、patternId、お手本の区間 |
+| `AvatarShape` | `square / triangle / circle`。参加時に選び、戦闘中は変えない。色は役割固定で持たない |
 | `RoundPlan` | roundId、epoch、対象者、割当一覧、テンポ、時刻表、伴奏計画、設定版 |
 | `AccompanimentPlan` | 小節数、拍子、拍イベント（拍位置と`accent / weak / countIn`）、発音開始の基準時刻。音色・波形・音量・ファイルを持たない |
 | `InputEdge` | sequence、press/release/cancel、端末単調時刻、入力所有者、時刻取得品質 |
@@ -95,6 +96,10 @@ HP変更は`RoundResolved`を作る前にサーバー側で完了させる。UI�
 参加URLに管理資格を含めない。資格値をログや設計書へ出さない。最大8人の判定はサーバーが行う。
 
 `JoinRoomMessage.displayName` はサーバーで NFKC 正規化 → trim → 1〜12コードポイントを確認する。制御文字・改行・双方向制御文字（`U+202A`〜`U+202E`・`U+2066`〜`U+2069`）・空白のみは `INVALID_NAME` で拒否する。同名は許可し、`PlayerView.displayName` は未設定なら null。表示はUI側の通常エスケープに任せ、`{@html}` を使わない。
+
+`JoinRoomMessage.avatarShape` は`square / triangle / circle`のいずれかを必須にし、それ以外は`INVALID_AVATAR`で拒否する。`PlayerView.avatarShape`として全員へ配信し、再接続後も同じ値を返す。図形は見た目だけの情報で、採点・席・権限に影響させない。
+
+部屋コードは起動設定`ROOM_CODE`で固定できる。`/join/:code`のコードが現在の部屋と一致しないときは`ROOM_NOT_FOUND`を返し、部屋を作らない。紙のQRはこの固定コードのURLを指し、ホスト画面にはQRもコードも出さない。
 
 ### メッセージ
 
