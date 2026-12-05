@@ -3,7 +3,7 @@ id: T14
 title: "L-06: インメモリTransportと実 `GameClient`・開始条件を作る"
 status: 未着手
 depends_on: T13
-issue: ""
+issue: "#33 https://github.com/mutyuki/MorseRhythm/issues/33"
 assignee: ""
 ---
 ## 内容
