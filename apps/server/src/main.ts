@@ -5,6 +5,7 @@ import { WebSocketServer } from "ws";
 import type { UpgradeAuthorizationPort } from "./http/app.ts";
 import { createApp } from "./http/app.ts";
 import { createTicketRoutes } from "./http/routes/tickets.ts";
+import { createTlsServeConfig, tlsFilesFromEnv } from "./tls.ts";
 import { createConnectionAuth } from "./ws/connection-auth.ts";
 import type { RoomRegistry } from "./ws/room-registry.ts";
 import { createRoomRegistry } from "./ws/room-registry.ts";
@@ -15,6 +16,7 @@ export interface StartServerOptions {
   readonly hostname?: string;
   readonly port?: number;
   readonly registry?: RoomRegistry;
+  readonly tls?: { readonly certPath: string; readonly keyPath: string };
   readonly webDistPath?: string;
 }
 
@@ -43,18 +45,24 @@ export function startServer(options: StartServerOptions = {}) {
     server: wss,
   } as unknown as NonNullable<Parameters<typeof serve>[0]["websocket"]>;
 
+  const tlsFiles = options.tls ?? tlsFilesFromEnv();
+  const tlsConfig = tlsFiles ? createTlsServeConfig(tlsFiles) : null;
   const server = serve({
     fetch: app.fetch,
-    hostname: options.hostname ?? "127.0.0.1",
+    hostname: options.hostname ?? "0.0.0.0",
     port: options.port ?? Number(process.env.PORT ?? 3000),
     websocket,
+    ...(tlsConfig ? tlsConfig : {}),
   });
 
   server.on("listening", () => {
     const address = server.address();
     const port =
       typeof address === "object" && address !== null ? address.port : "?";
-    console.log(`MorseRhythm server listening on http://127.0.0.1:${port}`);
+    const scheme = tlsConfig ? "https" : "http";
+    console.log(
+      `MorseRhythm server listening on ${scheme}://127.0.0.1:${port}`
+    );
   });
 
   const shutdown = () => {
