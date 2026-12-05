@@ -3,7 +3,7 @@ id: T20
 title: "L-08: WebSocket Transport と仮UIの接続表示を作る"
 status: 未着手
 depends_on: T19
-issue: ""
+issue: "#46 https://github.com/mutyuki/MorseRhythm/issues/46"
 assignee: ""
 ---
 ## 内容

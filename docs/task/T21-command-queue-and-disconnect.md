@@ -3,7 +3,7 @@ id: T21
 title: "L-09: 単一処理列と切断（参加者・ホスト）の順序を実装する"
 status: 未着手
 depends_on: T19
-issue: ""
+issue: "#47 https://github.com/mutyuki/MorseRhythm/issues/47"
 assignee: ""
 ---
 ## 内容
