@@ -112,6 +112,15 @@ pnpm dlx @go-task/cli@3.55.0 ci
 
 参照先と意図、まだ決めないレイアウト・配色・演出は[デザインの意図と参考資料](docs/design/design-intent.md)にまとめています。
 
-## ローカルHTTPSでの試遊
+## 本番相当の試遊（dist配信＋ローカルHTTPS）
 
-同一LANのPCホスト＋スマホ参加者で試す手順は `docs/runbook/local-https.md`、確認範囲と未検証項目は `docs/verification/local-play-20261206.md` を参照。公開・契約・デプロイは行わない。
+1. `pnpm build` で `apps/web/dist` を作り、`apps/server` を起動する。
+2. 同一LANのPCで `https://<LAN IP>:<port>/` を開く（ホスト画面）。
+3. スマホでQRの `/join/<code>` を開き、名前を入れて「参加する」。
+4. PCで音声を有効化して戦闘を開始し、スマホで押して遊ぶ。
+
+証明書とLAN IPの手順は `docs/runbook/local-https.md`。確認範囲と未検証項目は `docs/verification/local-play-20261206.md`。公開・契約・デプロイは行わない。
+
+## 開発・管理（`/admin`）
+
+`pnpm dev` で起動し、`/admin` を開く。模擬モード、ホスト/参加者/診断/採点/テストドライバは管理者・開発者専用で、本番画面（`/`・`/join/:roomCode`）には置かない。
