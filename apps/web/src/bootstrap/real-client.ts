@@ -50,6 +50,9 @@ export interface RealClientBundle {
   readonly inputStartClientMs: () => number | null;
   readonly joinAs: (displayName: string) => Promise<ActionResult>;
   readonly joinRoomCode: string | null;
+  readonly subscribeEffects: (
+    listener: (event: import("@morse/application").PresentationEvent) => void
+  ) => () => void;
   readonly view: () => GameView;
 }
 
@@ -288,6 +291,7 @@ export function createRealClient(
       syncQuality: clockModel?.quality ?? "unknown",
     }),
     joinRoomCode: roomCode,
+    subscribeEffects: (listener) => client.subscribeEffects(listener),
     view: () => client.getSnapshot(),
   };
 }

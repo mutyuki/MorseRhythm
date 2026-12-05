@@ -40,6 +40,8 @@ export type {
   InputSignal,
   InputView,
   InputWindowView,
+  JudgementCounts,
+  NoteJudgedEvent,
   PlayerExcludedEvent,
   PlayerRole,
   PlayerScoreView,
