@@ -1,10 +1,10 @@
 ---
 id: T47
 title: "本番画面を実通信へ統合し、再戦・実ブラウザーE2E・試遊記録を仕上げる"
-status: 未着手
+status: 完了
 depends_on: T45, T46
-issue: ""
-assignee: ""
+issue: "#89 https://github.com/mutyuki/MorseRhythm/issues/89"
+assignee: "Issue Developer"
 ---
 
 ## 内容
