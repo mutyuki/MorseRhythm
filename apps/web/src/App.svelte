@@ -1,18 +1,16 @@
 <script lang="ts">
-  import type {
-    ActionErrorCode,
-    ActionResult,
-    ScoringResult,
-  } from "@morse/application";
+  import type { GameView, ScoringResult } from "@morse/application";
   import { onMount } from "svelte";
 
   import {
-    type DebugAssignmentInfo,
+    type DebugBattleStatus,
+    createDebugBattle,
+  } from "./bootstrap/debug-battle.js";
+  import {
     type DebugConfigInfo,
     type DebugSelectionInfo,
     createDebugClient,
   } from "./bootstrap/create-debug-client.js";
-  import type { ScoringScenario } from "./debug-ui/test-inputs.js";
   import DiagnosticsPanel from "./debug-ui/DiagnosticsPanel.svelte";
   import HostPanel from "./debug-ui/HostPanel.svelte";
   import {
@@ -20,51 +18,73 @@
     IMPLEMENTATION_STATES,
   } from "./debug-ui/implementation-status.js";
   import ParticipantPanel from "./debug-ui/ParticipantPanel.svelte";
-  import TestDriverPanel from "./debug-ui/TestDriverPanel.svelte";
+  import ScoringPanel from "./debug-ui/ScoringPanel.svelte";
+  import { SCORING_SCENARIOS, type ScoringScenario } from "./debug-ui/test-inputs.js";
 
   type Mode = "mock" | "device";
-  type FixtureAction = "createRoom" | "leaveRoom" | "enableHostAudio";
 
+  // 既存の診断・採点テスト用fixture（L-00〜L-04）
   const debug = createDebugClient();
   const { client, clock } = debug;
   const config: DebugConfigInfo = debug.config;
   const selection: DebugSelectionInfo = debug.selection;
-  const assignment: DebugAssignmentInfo | null = debug.assignment;
-  let view = $state(client.getSnapshot());
-  let actionMessage = $state("");
+
+  // 実GameClient（インメモリ）へ接続した模擬対戦（L-06）
+  const battle = createDebugBattle();
+  battle.addParticipant();
+
+  let mode: Mode = $state("mock");
+  let hostView: GameView = $state(battle.status().host);
+  let battleStatus: DebugBattleStatus = $state(battle.status());
+  let selectedIndex = $state(0);
+  let participantView: GameView = $state(
+    battle.status().participants[0]?.view ?? battle.status().host
+  );
+
   let clockNowMs = $state(Number(clock.now()));
   let scoringSelected: ScoringScenario | null = $state(null);
   let scoringResult: ScoringResult | null = $state(null);
-
-  let mode: Mode = $state("mock");
+  let fixtureView = $state(client.getSnapshot());
 
   const MODE_DESCRIPTIONS: Record<Mode, string> = {
-    mock: "1つの画面で複数人を模擬します（L-06で実装）。",
-    device: "各自の端末から同じ部屋へ参加します（L-08で実装）。",
+    mock: "1つの画面で複数人を模擬します（実通信は未使用）。",
+    device: "実端末モードは L-08 で実装します（未接続）。",
   };
 
-  const ACTION_MESSAGES: Record<ActionErrorCode, string> = {
-    AUDIO_UNAVAILABLE: "音声を利用できません",
-    CONFIG_INCOMPLETE: "設定が不足しています",
-    CONFIG_INVALID: "設定が不正です",
-    DISPOSED: "接続を終了しました",
-    INVALID_PHASE: "今の段階では操作できません",
-    NOT_ENOUGH_PLAYERS: "参加者が足りません",
-    NOT_HOST: "ホスト権限がありません",
-    NOT_READY: "全員の準備ができていません",
-    ROOM_FULL: "部屋が満員です",
-  };
-
-  function describeResult(result: ActionResult): string {
-    if (result.ok) {
-      return "成功しました（テスト表示）";
-    }
-    return `${ACTION_MESSAGES[result.error]}（${result.error}）`;
+  function refresh() {
+    battleStatus = battle.status();
+    hostView = battleStatus.host;
+    participantView =
+      battleStatus.participants[selectedIndex]?.view ?? hostView;
   }
 
-  async function runAction(action: FixtureAction) {
-    const result = await client.actions[action]();
-    actionMessage = describeResult(result);
+  function selectParticipant(index: number) {
+    selectedIndex = index;
+    refresh();
+  }
+
+  async function run(action: () => Promise<unknown>) {
+    await action();
+    refresh();
+  }
+
+  function startReason(): string | null {
+    if (battleStatus.started) {
+      return "開始済み";
+    }
+    const joined = battleStatus.participants.filter(
+      (participant) => participant.joined
+    );
+    if (joined.length === 0) {
+      return "参加者がいません（NOT_ENOUGH_PLAYERS）";
+    }
+    if (joined.some((participant) => !participant.ready)) {
+      return "接続中の全員の準備完了が必要です（NOT_READY）";
+    }
+    if (!battleStatus.audioEnabled) {
+      return "音声の準備が必要です（AUDIO_UNAVAILABLE・テスト用）";
+    }
+    return null;
   }
 
   function selectScoring(scenario: ScoringScenario) {
@@ -86,11 +106,15 @@
   }
 
   onMount(() => {
-    const stop = client.subscribe((next) => {
-      view = next;
+    const stopBattle = battle.subscribe(refresh);
+    const stopFixture = client.subscribe((next) => {
+      fixtureView = next;
     });
+    refresh();
     return () => {
-      stop();
+      stopBattle();
+      stopFixture();
+      battle.dispose();
       client.dispose();
     };
   });
@@ -102,16 +126,11 @@
 
 <header class="app-header">
   <h1>MorseRhythm 仮UI</h1>
-
-  {#if view.isTestFixture}
-    <p class="test-banner" role="note">テスト表示（実データではありません）</p>
-  {/if}
-
-  <p class="connection">
-    接続: {view.connection === "offline"
-      ? "未接続（L-08で実装）"
-      : view.connection}
+  <p class="test-banner" role="note">
+    模擬モード: 実通信・実音声は未実装（テスト用のインメモリ接続）
   </p>
+
+  <p class="connection">接続: インメモリ（仮） / 実通信は L-08 で実装</p>
 
   <fieldset class="mode">
     <legend>モード</legend>
@@ -125,63 +144,78 @@
     </label>
   </fieldset>
   <p class="mode-description">{MODE_DESCRIPTIONS[mode]}</p>
-
-  {#if actionMessage}
-    <p aria-live="polite" class="action-message" role="status">
-      {actionMessage}
-    </p>
-  {/if}
 </header>
 
 <main>
-  <HostPanel {view} onAction={runAction} />
+  <HostPanel
+    onAddParticipant={() => {
+      battle.addParticipant();
+      refresh();
+    }}
+    onCreateRoom={() => run(() => battle.createRoom())}
+    onEnableAudio={() => run(() => battle.enableAudio())}
+    onReadyAll={() => run(() => battle.readyAll())}
+    onRunPerfect={() => run(() => battle.runPerfectBattle(10, 10))}
+    onStart={() => run(() => battle.start())}
+    onSubmitAll={() => run(() => battle.submitAllPerfect())}
+    startReason={startReason()}
+    status={battleStatus}
+    view={hostView}
+  />
   <ParticipantPanel
-    {view}
-    {assignment}
-    onSelectScoring={selectScoring}
-    {scoringResult}
-    {scoringSelected}
+    onJoin={() => run(() => battle.joinParticipant(selectedIndex))}
+    onReady={() => run(() => battle.readyParticipant(selectedIndex))}
+    onSelect={selectParticipant}
+    onSubmitEmpty={() => run(() => battle.submitEmpty(selectedIndex))}
+    onSubmitPerfect={() => run(() => battle.submitPerfect(selectedIndex))}
+    selectedIndex={selectedIndex}
+    status={battleStatus}
+    view={participantView}
   />
   <DiagnosticsPanel
-    {view}
     {config}
-    {selection}
     {clockNowMs}
     onAdvance={advanceFakeClock}
     onReset={resetFakeClock}
+    {selection}
+    view={fixtureView}
   />
-  <TestDriverPanel />
-</main>
-
-<section aria-labelledby="status-heading" class="status">
-  <h2 id="status-heading">実装状況</h2>
-  <p class="note">
-    状態は <code>implementation-status.ts</code> の1つの表から描画しています。未実装の操作はすべて無効表示です。
-  </p>
-  <table>
-    <caption>ロジック層の実装状況（L-00〜L-12）</caption>
-    <thead>
-      <tr>
-        <th scope="col">段階</th>
-        <th scope="col">内容</th>
-        <th scope="col">状態</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each IMPLEMENTATION_STAGES as stage (stage.id)}
+  <ScoringPanel
+    onSelect={selectScoring}
+    result={scoringResult}
+    scenarios={SCORING_SCENARIOS}
+    selected={scoringSelected}
+  />
+  <section aria-labelledby="status-heading" class="status">
+    <h2 id="status-heading">実装状況</h2>
+    <p class="note">
+      状態は <code>implementation-status.ts</code> の1つの表から描画しています。未実装の操作はすべて無効表示です。
+    </p>
+    <table>
+      <caption>ロジック層の実装状況（L-00〜L-12）</caption>
+      <thead>
         <tr>
-          <th scope="row">{stage.id}</th>
-          <td>
-            {stage.label}
-            <span class="summary">{stage.summary}</span>
-          </td>
-          <td><span class="badge" data-state={stage.state}>{stage.state}</span></td>
+          <th scope="col">段階</th>
+          <th scope="col">内容</th>
+          <th scope="col">状態</th>
         </tr>
-      {/each}
-    </tbody>
-  </table>
-  <p class="legend">状態の種類: {IMPLEMENTATION_STATES.join(" / ")}</p>
-</section>
+      </thead>
+      <tbody>
+        {#each IMPLEMENTATION_STAGES as stage (stage.id)}
+          <tr>
+            <th scope="row">{stage.id}</th>
+            <td>
+              {stage.label}
+              <span class="summary">{stage.summary}</span>
+            </td>
+            <td><span class="badge" data-state={stage.state}>{stage.state}</span></td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    <p class="legend">状態の種類: {IMPLEMENTATION_STATES.join(" / ")}</p>
+  </section>
+</main>
 
 <footer class="app-footer">
   <p>
@@ -258,15 +292,6 @@
   .mode-description {
     margin: 0 0 12px;
     color: #57534e;
-  }
-
-  .action-message {
-    margin: 0 0 12px;
-    padding: 8px 12px;
-    border: 1px solid #93c5fd;
-    border-radius: 8px;
-    background: #eff6ff;
-    color: #1e3a8a;
   }
 
   :global(main) {
