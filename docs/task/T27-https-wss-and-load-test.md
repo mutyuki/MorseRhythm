@@ -3,7 +3,7 @@ id: T27
 title: "L-11: HTTPS/WSS 検証構成と10人負荷試験を準備する"
 status: 未着手
 depends_on: T26
-issue: ""
+issue: "#61 https://github.com/mutyuki/MorseRhythm/issues/61"
 assignee: ""
 ---
 ## 内容
