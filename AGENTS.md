@@ -17,6 +17,7 @@ Read `README.md`, `docs/handoff.md`, and all documents linked from `docs/design/
 ## Architecture
 
 - Keep Domain and Application independent of Svelte, DOM, WebSocket, AudioContext, rendering libraries, and wall-clock globals.
+- Hono lives only in the `apps/server` adapter layer; domain, application, protocol, and server-runtime must not import it.
 - Inject clocks, randomness, transport, audio, and input adapters through explicit ports.
 - Make the server authoritative for scores, eligible participants, damage, HP, and phase transitions.
 - Connect debug and final UI through the same GameClient API and read-only views. Do not score or mutate HP in UI components.

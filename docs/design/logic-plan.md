@@ -142,7 +142,7 @@ GameClientをルームエンジンへ接続するインメモリTransportを作�
 
 ### L-08 実通信
 
-Node.jsの部屋サーバー、WebSocket Transport、Protocolの実行時検証を実装する。
+HTTP入口はHono、WebSocketは`ws`で実装し、ゲーム処理とProtocolはHonoに依存させない。Node.jsの部屋サーバー、WebSocket Transport、Protocolの実行時検証を実装する。
 
 - ホストと参加者の権限を分け、同時参加上限をサーバーで守る。
 - room/battle/round/epochを検証し、他部屋の入力や旧提出を拒否する。

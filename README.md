@@ -44,7 +44,7 @@
 |---|---|
 | 純粋なルール | TypeScript。ブラウザーやUIに依存させない |
 | 仮UI・画面シェル | Svelte + Vite |
-| 通信・部屋管理 | Node.js + ws。ブラウザー側は標準WebSocket |
+| 通信・部屋管理 | Node.js + Hono（HTTP）+ `ws`（WebSocket）。ブラウザー側は標準WebSocket |
 | お手本・伴奏 | Web Audio APIで時刻予約 |
 | 検証 | Vitest、偽時計、通信障害試験、必要なブラウザーテストと実機試遊 |
 | 正式な戦闘描画 | ロジック完了後に選定。PixiJSなどは候補で、導入確定ではない |
