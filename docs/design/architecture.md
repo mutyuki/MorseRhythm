@@ -159,3 +159,5 @@ GitHubの引き継ぎ資料には旧アプリ全体を収録せず、必要な�
 - [PixiJS公式](https://pixijs.com/8.x/guides/getting-started/intro): 正式UI工程で描画手段を選ぶ際の再確認先。導入は未決定。
 
 - ラウンドのフェーズ進行は `apps/server` の tick adapter（200ms 間隔）が `RoomEngine.advance(now)` を呼び、engine は `now` 注入だけで時刻を扱う。engine 内で実時計は読まない。
+
+- 音声アダプターは伴奏クリックに加えてお手本譜面（`scheduleExample`）を同じ音声時計へ予約する。音色・波形は`soundMap.example`が決め、論理層へ入れない。

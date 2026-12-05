@@ -86,6 +86,8 @@ export type {
   AudioOutputReadiness,
   AudioRuntimeFault,
   AudioScheduleResult,
+  ExampleNote,
+  ScheduleExampleOptions,
 } from "./ports/audio-output.ts";
 export type { AudioReadinessPort } from "./ports/audio-readiness.ts";
 export type { ClockPort, MonotonicMs } from "./ports/clock.ts";

@@ -17,6 +17,16 @@ export interface AudioRuntimeFault {
  * 音声出力の境界。論理層は拍位置と役割だけを渡し、
  * 音色・波形・音量・音源は実装側の soundMap が決める。
  */
+export interface ExampleNote {
+  readonly durationUnits: number;
+  readonly startUnits: number;
+}
+
+export interface ScheduleExampleOptions {
+  readonly bpm: number;
+  readonly startsAtAudioSeconds: number;
+}
+
 export interface AudioOutputPort {
   readonly dispose: () => void;
   readonly prepare: () => Promise<AudioOutputReadiness>;
@@ -24,6 +34,11 @@ export interface AudioOutputPort {
   readonly schedule: (
     plan: AccompanimentPlan,
     options: { readonly bpm: number; readonly startsAtAudioSeconds: number }
+  ) => AudioScheduleResult;
+  /** お手本譜面を絶対音声時刻へ予約する。 */
+  readonly scheduleExample: (
+    notes: readonly ExampleNote[],
+    options: ScheduleExampleOptions
   ) => AudioScheduleResult;
   readonly stop: () => void;
 }

@@ -248,6 +248,27 @@ describe("音声出力", () => {
     }
   });
 
+  it("お手本譜面を絶対音声時刻へ予約する", async () => {
+    const context = new FakeContext();
+    const output = createAudioOutput({ contextFactory: () => context });
+    await output.prepare();
+
+    expect(
+      output.scheduleExample(
+        [
+          { durationUnits: 2, startUnits: 0 },
+          { durationUnits: 2, startUnits: 4 },
+        ],
+        { bpm: 120, startsAtAudioSeconds: 10 }
+      ).ok
+    ).toBe(true);
+
+    expect(context.oscillators).toHaveLength(2);
+    expect(context.oscillators[0]?.startedAt).toBe(10);
+    expect(context.oscillators[1]?.startedAt).toBe(10.5);
+    expect(context.oscillators[0]?.frequency.calls[0]?.value).toBe(740);
+  });
+
   it("参加者入力は音声ノードを作らず、押下表示だけを即時に変える", () => {
     const context = new FakeContext();
     const output = createAudioOutput({ contextFactory: () => context });
