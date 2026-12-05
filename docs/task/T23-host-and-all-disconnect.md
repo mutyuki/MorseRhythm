@@ -3,7 +3,7 @@ id: T23
 title: "L-09: 全員切断・ホスト切断の終了と復帰・新規途中参加を実装する"
 status: 未着手
 depends_on: T22
-issue: ""
+issue: "#53 https://github.com/mutyuki/MorseRhythm/issues/53"
 assignee: ""
 ---
 ## 内容
