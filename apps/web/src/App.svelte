@@ -20,6 +20,7 @@
     IMPLEMENTATION_STATES,
   } from "./debug-ui/implementation-status.js";
   import ParticipantPanel from "./debug-ui/ParticipantPanel.svelte";
+  import TestDriverPanel from "./debug-ui/TestDriverPanel.svelte";
 
   type Mode = "mock" | "device";
   type FixtureAction = "createRoom" | "leaveRoom" | "enableHostAudio";
@@ -149,6 +150,7 @@
     onAdvance={advanceFakeClock}
     onReset={resetFakeClock}
   />
+  <TestDriverPanel />
 </main>
 
 <section aria-labelledby="status-heading" class="status">

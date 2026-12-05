@@ -7,7 +7,11 @@ export type {
 } from "@morse/domain";
 export {
   asPlayerId,
+  asRoundId,
   createPrototypeCompatibleScoringPolicy,
+  formatFraction,
+  formatHp,
+  hpToNumber,
 } from "@morse/domain";
 export type {
   ActionAvailability,
@@ -83,3 +87,20 @@ export type {
   RoundQuestion,
 } from "./room/assign.js";
 export { assignRound } from "./room/assign.js";
+export type {
+  BattleState,
+  BattleStateConfig,
+  BattleTerminationReason,
+  RoundResolution,
+} from "./room/battle-state.js";
+export { createBattleState } from "./room/battle-state.js";
+export type {
+  BattleCommand,
+  BattleEndCommandReason,
+} from "./room/commands.js";
+export type {
+  BattleEffect,
+  BattleErrorCode,
+  CommandResult,
+} from "./room/reducer.js";
+export { applyCommand } from "./room/reducer.js";
