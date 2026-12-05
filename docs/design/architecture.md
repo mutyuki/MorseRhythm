@@ -24,7 +24,7 @@ flowchart LR
 |---|---|---|
 | ルール・進行・契約 | TypeScript | 既存の知識を使え、ブラウザーとサーバーでルール型を共有できる |
 | 仮UI・将来の画面シェル | Svelte + Vite | 現行スタックを利用しつつ、ゲーム処理を外へ出す |
-| サーバー | Node.js + `ws` | 部屋の状態と双方向通信を一箇所で管理する |
+| サーバー | Node.js + Hono（HTTP） + `ws`（WebSocket） | HTTP入口・静的配信・将来のHTTP APIを1つのアプリへ集約し、WSは`ws`の生APIを使う |
 | ブラウザー通信 | 標準WebSocket | UIから直接扱わずアダプター経由にする |
 | 音声 | Web Audio API | お手本と伴奏を音声時計へ予約する |
 | 正式な戦闘描画 | UI工程で選定 | ロジックをPixiJS・Phaser・DOM・SVGへ依存させない |
@@ -39,7 +39,7 @@ flowchart LR
 | Domain | モールス、譜面、採点、ダメージ、HP、勝敗、ルール設定の検証 | DOM、Svelte、WebSocket、AudioContext、タイマー、色・座標 |
 | Application | 部屋と戦闘の状態遷移、割当、提出受付、切断除外、確定処理、表示用状態の投影 | HTML、描画、直接のネットワーク接続、直接の音声再生 |
 | Protocol | 通信メッセージ、版、実行時検証、転送用データ型 | 採点の別実装、画面構成 |
-| Runtime adapters | ブラウザー入力、時計同期、音声、WebSocket、サーバーの接続管理 | 独自のHP計算、UIごとの判定幅 |
+| Runtime adapters | ブラウザー入力、時計同期、音声、WebSocket、HTTP入口、サーバーの接続管理 | 独自のHP計算、UIごとの判定幅 |
 | Presentation | レイアウト、配色、画像、動き、文言、状態表示、操作の転送 | ルール変更、勝敗確定、提出捏造、採点の正本 |
 
 ```text
@@ -69,7 +69,9 @@ apps/
     src/debug-ui/        ロジック開発中の仮UI
     src/presentation/    正式UI工程で使用。今は作り込まない
   server/
-    src/                 HTTP・WebSocket起動と部屋の寿命管理
+    src/http/            Honoアプリ・静的配信・/healthz
+    src/ws/              アップグレードと接続
+    src/main.ts          起動とgraceful shutdown
 packages/
   domain/
     src/morse/           符号・読み・譜面
@@ -88,7 +90,7 @@ packages/
     src/audio/           予約再生と停止
     src/transport/       WebSocket接続
   server-runtime/
-    src/                 接続、認可、期限、効果実行
+    src/                 接続、認可、期限、効果実行（Hono非依存）
   content/
     src/                 問題・攻撃定義・戦闘設定
 tests/
@@ -148,5 +150,7 @@ GitHubの引き継ぎ資料には旧アプリ全体を収録せず、必要な�
 
 - [ws公式](https://github.com/websockets/ws): Node.jsのWebSocket実装。ブラウザーは標準WebSocketを使う。
 - [W3C Web Audio](https://www.w3.org/TR/webaudio/): 音声予約と出力時刻を扱うAPI。実機で使える機能は別途検証する。
+- [Hono](https://hono.dev/): 軽量なHTTPフレームワーク。`apps/server`のHTTP入口だけに使う。
+- [@hono/node-server](https://github.com/honojs/node-server): Node.js向けHonoアダプター。`serve`の`websocket`連携で`ws`の`noServer`を使う。
 - [W3C High Resolution Time](https://www.w3.org/TR/hr-time/): 単調時計の性質。異なる端末の時刻を直接比較しない。
 - [PixiJS公式](https://pixijs.com/8.x/guides/getting-started/intro): 正式UI工程で描画手段を選ぶ際の再確認先。導入は未決定。
