@@ -3,7 +3,7 @@ id: T19
 title: "L-08: 部屋サーバー・認証・サーバー採点を実装する"
 status: 未着手
 depends_on: T18, T33
-issue: ""
+issue: "#42 https://github.com/mutyuki/MorseRhythm/issues/42"
 assignee: ""
 ---
 ## 内容
