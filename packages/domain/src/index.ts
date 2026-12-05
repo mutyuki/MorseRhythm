@@ -61,8 +61,10 @@ export {
 } from "./morse/timing.js";
 export { WABUN as WABUN_SYMBOLS } from "./morse/wabun.js";
 export type {
+  AssignmentContext,
   AssignmentPolicy,
   AssignmentPolicyId,
+  AssignmentQuestion,
 } from "./policies/assignment-policy.js";
 export { asAssignmentPolicyId } from "./policies/assignment-policy.js";
 export type {
@@ -71,10 +73,16 @@ export type {
 } from "./policies/damage-policy.js";
 export { asDamagePolicyId } from "./policies/damage-policy.js";
 export type {
+  DifficultyContext,
   DifficultyPolicy,
   DifficultyPolicyId,
+  RoundDifficulty,
 } from "./policies/difficulty-policy.js";
 export { asDifficultyPolicyId } from "./policies/difficulty-policy.js";
+export {
+  createFixedDifficultyPolicy,
+  FIXED_DIFFICULTY_POLICY_ID,
+} from "./policies/fixed-difficulty-policy.js";
 export type {
   HostDisconnectedPolicy,
   HostDisconnectedPolicyId,
@@ -85,6 +93,10 @@ export type {
   ScoringPolicyId,
 } from "./policies/scoring-policy.js";
 export { asScoringPolicyId } from "./policies/scoring-policy.js";
+export {
+  createSharedAssignmentPolicy,
+  SHARED_ASSIGNMENT_POLICY_ID,
+} from "./policies/shared-assignment-policy.js";
 export type {
   AudioSeconds,
   ClientMonoMs,
