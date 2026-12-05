@@ -31,6 +31,7 @@ Read `README.md`, `docs/handoff.md`, and all documents linked from `docs/design/
 - Use type-safe, accessible code and Ultracite/Biome conventions when establishing the new workspace.
 - Run checks appropriate to each change. Record manual steps, expected results, and unverified devices.
 - CI must pass on the PR before merge; do not merge a red PR.
+- pnpm scripts are the source of truth; Taskfile.yml is an optional wrapper, and CI calls pnpm directly.
 - Report completed task IDs, contract changes, checks, debug UI startup instructions, and remaining work. Passing reference tests does not mean the cooperative game is implemented.
 
 ## Communication
