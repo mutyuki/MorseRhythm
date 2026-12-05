@@ -1,0 +1,394 @@
+import { randomUUID } from "node:crypto";
+
+import type { TransportPort } from "@morse/application";
+import {
+  asBattleId,
+  asPlayerId,
+  asRoundId,
+  asServerMonoMs,
+} from "@morse/domain";
+import type { ClientMessage, InputEdge } from "@morse/protocol";
+import { validateMessage } from "@morse/protocol";
+
+import type {
+  RoomHandle,
+  RoomRegistry,
+  TicketRecord,
+} from "./room-registry.ts";
+
+/** 送信だけを必要とする socket の最小形。 */
+export interface SocketPort {
+  readonly close: (code?: number, reason?: string) => void;
+  readonly send: (data: string) => void;
+}
+
+export interface IncomingPort {
+  readonly data: unknown;
+}
+
+export interface SocketHandlers {
+  readonly onClose?: (event: unknown, ws: unknown) => void;
+  readonly onMessage?: (event: unknown, ws: unknown) => void;
+  readonly onOpen?: (event: unknown, ws: unknown) => void;
+}
+
+const EPOCH = 1;
+
+/** 部屋ごとに異なる戦闘ID。他部屋の提出を区別するために使う。 */
+function battleIdOf(roomId: string): string {
+  return `battle:${roomId}`;
+}
+
+interface Connection {
+  playerId: string | null;
+  readonly sessionId: string;
+  readonly transport: TransportPort;
+}
+
+interface RoomState {
+  battleId: string | null;
+  readonly connections: Map<SocketPort, Connection>;
+  hostDisconnectQueued: boolean;
+  readonly room: RoomHandle;
+}
+
+function envelope(sessionId: string) {
+  return {
+    connectionSessionId: sessionId,
+    messageId: randomUUID(),
+    protocolVersion: "1" as const,
+  };
+}
+
+function sendTo(
+  socket: SocketPort,
+  sessionId: string,
+  message: Record<string, unknown>
+) {
+  socket.send(JSON.stringify({ ...message, ...envelope(sessionId) }));
+}
+
+function sendError(socket: SocketPort, sessionId: string, code: string) {
+  sendTo(socket, sessionId, { code, type: "error" });
+}
+
+/** 入力エッジを採点用の押下・保持へ変換する。得点はサーバーだけが決める。 */
+export function toPlayedNotes(
+  inputs: readonly InputEdge[]
+): readonly { readonly durationMs: number; readonly startMs: number }[] {
+  const notes: { durationMs: number; startMs: number }[] = [];
+  let pressedAt: number | null = null;
+
+  for (const input of inputs) {
+    if (input.kind === "press") {
+      pressedAt = input.occurredAtClientMonoMs as number;
+      continue;
+    }
+    if (pressedAt === null) {
+      continue;
+    }
+    if (input.kind === "release") {
+      const releasedAt = input.occurredAtClientMonoMs as number;
+      notes.push({
+        durationMs: Math.max(0, releasedAt - pressedAt),
+        startMs: pressedAt,
+      });
+    }
+    pressedAt = null;
+  }
+
+  return notes;
+}
+
+export interface RoomService {
+  readonly handlers: (identity: unknown) => SocketHandlers;
+}
+
+/**
+ * 部屋の WebSocket 処理。認証済みチケットの role と roomId だけを信頼し、
+ * 本文の role / playerId は使わない。部屋の状態はメモリ内だけに置く。
+ */
+export function createRoomService(registry: RoomRegistry): RoomService {
+  const rooms = new Map<string, RoomState>();
+  const socketRooms = new Map<SocketPort, RoomState>();
+
+  const stateOf = (room: RoomHandle): RoomState => {
+    const found = rooms.get(room.roomId);
+    if (found) {
+      return found;
+    }
+    const created: RoomState = {
+      battleId: battleIdOf(room.roomId),
+      connections: new Map(),
+      hostDisconnectQueued: false,
+      room,
+    };
+    rooms.set(room.roomId, created);
+    return created;
+  };
+
+  const broadcast = (state: RoomState, message: Record<string, unknown>) => {
+    for (const [socket, connection] of state.connections) {
+      sendTo(socket, connection.sessionId, message);
+    }
+  };
+
+  const attach = (
+    state: RoomState,
+    socket: SocketPort,
+    role: "host" | "participant",
+    roomCode: string
+  ): Connection => {
+    const sessionId = `session-${randomUUID()}`;
+    const transport = state.room.engine.connect(sessionId);
+    const connection: Connection = { playerId: null, sessionId, transport };
+
+    transport.subscribe((engineMessage) => {
+      if (engineMessage.type === "snapshot") {
+        const snapshot = engineMessage.snapshot as {
+          readonly selfPlayerId?: string | null;
+        };
+        connection.playerId = snapshot.selfPlayerId ?? null;
+        sendTo(socket, connection.sessionId, {
+          snapshot: {
+            ...(engineMessage.snapshot as Record<string, unknown>),
+            battleId: battleIdOf(state.room.roomId),
+          },
+          type: "room_snapshot",
+        });
+        return;
+      }
+      if (engineMessage.type === "action_result") {
+        if (!engineMessage.result.ok) {
+          sendError(socket, connection.sessionId, engineMessage.result.error);
+        }
+        return;
+      }
+      if (engineMessage.type === "event") {
+        const eventMessage = engineMessage.event as {
+          readonly result?: {
+            readonly damage: number;
+            readonly hpAfter: number;
+            readonly resultId: string;
+            readonly scores: readonly {
+              readonly playerId: string;
+              readonly score: number;
+            }[];
+          };
+          readonly roundId?: string;
+          readonly type?: string;
+        };
+        if (eventMessage.type !== "round_resolved" || !eventMessage.result) {
+          return;
+        }
+        const resolved = {
+          result: {
+            damage: eventMessage.result.damage,
+            hpAfter: eventMessage.result.hpAfter,
+            resultId: eventMessage.result.resultId,
+            scores: eventMessage.result.scores.map((score) => ({
+              playerId: asPlayerId(score.playerId),
+              score: score.score,
+            })),
+          },
+          type: "round_resolved",
+          ...envelope("broadcast"),
+          battleId: asBattleId(battleIdOf(state.room.roomId)),
+          epoch: EPOCH,
+          roundId: asRoundId(eventMessage.roundId ?? ""),
+        };
+        // 全端末へ同じ内容を1回だけ配信する。
+        broadcast(state, resolved);
+      }
+    });
+
+    state.connections.set(socket, connection);
+    socketRooms.set(socket, state);
+
+    if (role === "host") {
+      transport.send({ requestId: 1, type: "create_room" });
+    } else {
+      transport.send({ requestId: 1, roomCode, type: "join_room" });
+    }
+    return connection;
+  };
+
+  const handlers = (identity: unknown): SocketHandlers => {
+    const ticket = identity as TicketRecord | null;
+
+    return {
+      onClose: (_event, ws) => {
+        const socket = ws as SocketPort;
+        if (!ticket?.roomId) {
+          return;
+        }
+        const state = rooms.get(ticket.roomId);
+        if (!state) {
+          return;
+        }
+        state.connections.delete(socket);
+        socketRooms.delete(socket);
+        if (ticket.role === "host" && !state.hostDisconnectQueued) {
+          state.hostDisconnectQueued = true;
+          registry.enqueueFinishRequest({
+            reason: "host_disconnected",
+            roomId: state.room.roomId,
+          });
+        }
+      },
+      // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: 接続ごとの状態解決とメッセージ分岐を1箇所に保つ
+      onMessage: (event, ws) => {
+        const socket = ws as SocketPort;
+        const raw = (event as IncomingPort).data;
+        const fallbackSession = `session-${randomUUID()}`;
+
+        if (typeof raw !== "string") {
+          sendError(socket, fallbackSession, "INVALID_MESSAGE");
+          return;
+        }
+
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          sendError(socket, fallbackSession, "INVALID_MESSAGE");
+          return;
+        }
+
+        const result = validateMessage(parsed);
+        if (!result.ok) {
+          sendError(
+            socket,
+            fallbackSession,
+            result.errors[0]?.code ?? "INVALID_MESSAGE"
+          );
+          return;
+        }
+        const message = result.value as ClientMessage;
+
+        if (!ticket) {
+          sendError(socket, fallbackSession, "UNAUTHORIZED");
+          return;
+        }
+
+        const existingState = socketRooms.get(socket);
+        let room: RoomHandle | null = existingState?.room ?? null;
+        if (!room && message.type === "join_room") {
+          room = registry.findRoomByCode(message.roomCode);
+        }
+        if (!room && ticket.roomId) {
+          room = registry.getRoom(ticket.roomId);
+        }
+
+        if (!room) {
+          sendError(socket, fallbackSession, "ROOM_NOT_FOUND");
+          return;
+        }
+
+        const state = stateOf(room);
+        let connection = state.connections.get(socket);
+
+        if (!connection) {
+          if (message.type === "join_room") {
+            if (ticket.role !== "participant") {
+              sendError(socket, fallbackSession, "NOT_HOST");
+              return;
+            }
+            connection = attach(state, socket, "participant", message.roomCode);
+          } else if (ticket.role === "host") {
+            connection = attach(state, socket, "host", room.code);
+          } else {
+            sendError(socket, fallbackSession, "INVALID_MESSAGE");
+            return;
+          }
+          return;
+        }
+
+        switch (message.type) {
+          case "create_room":
+          case "join_room":
+            return;
+          case "ready":
+            connection.transport.send({ requestId: 2, type: "ready" });
+            return;
+          case "start_battle":
+            connection.transport.send({ requestId: 2, type: "start_battle" });
+            return;
+          case "audio_ready":
+            if (message.audioReady) {
+              connection.transport.send({
+                requestId: 2,
+                type: "enable_host_audio",
+              });
+            }
+            return;
+          case "submit_attempt": {
+            if (ticket.role !== "participant") {
+              sendError(socket, fallbackSession, "NOT_HOST");
+              return;
+            }
+            if (message.battleId !== state.battleId) {
+              sendError(socket, fallbackSession, "FORBIDDEN");
+              return;
+            }
+            if (connection.playerId === null) {
+              sendError(socket, fallbackSession, "INVALID_PHASE");
+              return;
+            }
+            sendTo(socket, connection.sessionId, {
+              attemptId: message.attemptId,
+              battleId: message.battleId,
+              epoch: message.epoch,
+              roundId: message.roundId,
+              status: "accepted",
+              type: "attempt_ack",
+            });
+            connection.transport.send({
+              attemptId: message.attemptId,
+              epoch: message.epoch,
+              played: toPlayedNotes(message.inputs),
+              playerId: asPlayerId(connection.playerId),
+              requestId: 2,
+              roundId: message.roundId,
+              type: "submit_attempt",
+            });
+            return;
+          }
+          case "leave_room":
+            connection.transport.send({ requestId: 2, type: "leave_room" });
+            connection.transport.dispose();
+            state.connections.delete(socket);
+            socketRooms.delete(socket);
+            socket.close(1000, "leave_room");
+            return;
+          case "clock_probe":
+            sendTo(socket, fallbackSession, {
+              clientMonoMs: message.clientMonoMs,
+              replyToMessageId: message.messageId,
+              serverMonoMs: asServerMonoMs(registry.now()),
+              type: "clock_reply",
+            });
+            return;
+          default:
+            sendError(socket, fallbackSession, "INVALID_MESSAGE");
+        }
+      },
+      onOpen: (_event, ws) => {
+        const socket = ws as SocketPort;
+        if (!ticket?.roomId) {
+          return;
+        }
+        const room = registry.getRoom(ticket.roomId);
+        if (!room) {
+          return;
+        }
+        const state = stateOf(room);
+        if (!state.connections.has(socket)) {
+          attach(state, socket, "host", room.code);
+        }
+      },
+    };
+  };
+
+  return { handlers };
+}

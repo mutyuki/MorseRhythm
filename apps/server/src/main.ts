@@ -4,11 +4,17 @@ import { serve } from "@hono/node-server";
 import { WebSocketServer } from "ws";
 import type { UpgradeAuthorizationPort } from "./http/app.ts";
 import { createApp } from "./http/app.ts";
+import { createTicketRoutes } from "./http/routes/tickets.ts";
+import { createConnectionAuth } from "./ws/connection-auth.ts";
+import type { RoomRegistry } from "./ws/room-registry.ts";
+import { createRoomRegistry } from "./ws/room-registry.ts";
+import { createRoomService } from "./ws/room-route.ts";
 
 export interface StartServerOptions {
   readonly authorizeUpgrade?: UpgradeAuthorizationPort["authorizeUpgrade"];
   readonly hostname?: string;
   readonly port?: number;
+  readonly registry?: RoomRegistry;
   readonly webDistPath?: string;
 }
 
@@ -18,11 +24,17 @@ export function startServer(options: StartServerOptions = {}) {
     maxPayload: 64 * 1024,
     noServer: true,
   });
+  const registry = options.registry ?? createRoomRegistry();
+  const auth = createConnectionAuth(registry);
+  const service = createRoomService(registry);
   const app = createApp({
+    api: createTicketRoutes(registry),
     ports: {
-      // 実認証は T19。既定は拒否（未認証のアップグレードを通さない）。
-      authorizeUpgrade: options.authorizeUpgrade ?? (() => false),
+      // 実認証は短命チケット。テスト用に差し替え可能。
+      authorizeUpgrade: options.authorizeUpgrade ?? auth.authorizeUpgrade,
+      identifyUpgrade: auth.identifyUpgrade,
     },
+    websocket: { handlers: service.handlers },
     ...(options.webDistPath ? { webDistPath: options.webDistPath } : {}),
   });
 
