@@ -3,7 +3,7 @@ id: T13
 title: "L-05: 戦闘の状態遷移とコマンド処理を作る"
 status: 未着手
 depends_on: T12
-issue: ""
+issue: "#30 https://github.com/mutyuki/MorseRhythm/issues/30"
 assignee: ""
 ---
 ## 内容

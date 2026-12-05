@@ -16,7 +16,7 @@
 | [T10](T10-scoring-policy.md) | L-04: 現行互換の採点Policyを実装する | 完了 | [#20](https://github.com/mutyuki/MorseRhythm/issues/20) |
 | [T11](T11-scoring-debug-ui.md) | L-04: 採点を試せる仮UI（正解・ズレ・抜け・余分）を作る | 完了 | [#22](https://github.com/mutyuki/MorseRhythm/issues/22) |
 | [T12](T12-damage-hp-and-outcome.md) | L-05: 有理数のダメージ蓄積・HP・勝敗判定を作る | 未着手 | [#23](https://github.com/mutyuki/MorseRhythm/issues/23) |
-| [T13](T13-battle-state-machine.md) | L-05: 戦闘の状態遷移とコマンド処理を作る | 未着手 | — |
+| [T13](T13-battle-state-machine.md) | L-05: 戦闘の状態遷移とコマンド処理を作る | 未着手 | [#30](https://github.com/mutyuki/MorseRhythm/issues/30) |
 | [T14](T14-in-memory-transport-and-game-client.md) | L-06: インメモリTransportと実 `GameClient`・開始条件を作る | 未着手 | — |
 | [T15](T15-debug-ui-battle-flow.md) | L-06: 仮UIで1戦を完走できるようにする | 未着手 | — |
 | [T16](T16-input-adapter.md) | L-07: ブラウザー入力アダプターを作る | 未着手 | — |
