@@ -6,6 +6,17 @@ export type {
 } from "./accompaniment/accompaniment-plan.js";
 export { ACCOMPANIMENT_BEAT_ROLES } from "./accompaniment/accompaniment-plan.js";
 export type {
+  BattleConfig,
+  BattleConfigError,
+  BattleConfigErrorCode,
+  BattleConfigValidation,
+  KnownContentVersions,
+} from "./config/validate-battle-config.js";
+export {
+  deriveMaxHp,
+  validateBattleConfig,
+} from "./config/validate-battle-config.js";
+export type {
   AssignmentId,
   AttemptId,
   BattleId,
@@ -21,6 +32,31 @@ export {
   asRoomId,
   asRoundId,
 } from "./ids.js";
+export type {
+  AssignmentPolicy,
+  AssignmentPolicyId,
+} from "./policies/assignment-policy.js";
+export { asAssignmentPolicyId } from "./policies/assignment-policy.js";
+export type {
+  DamagePolicy,
+  DamagePolicyId,
+} from "./policies/damage-policy.js";
+export { asDamagePolicyId } from "./policies/damage-policy.js";
+export type {
+  DifficultyPolicy,
+  DifficultyPolicyId,
+} from "./policies/difficulty-policy.js";
+export { asDifficultyPolicyId } from "./policies/difficulty-policy.js";
+export type {
+  HostDisconnectedPolicy,
+  HostDisconnectedPolicyId,
+} from "./policies/host-disconnected-policy.js";
+export { asHostDisconnectedPolicyId } from "./policies/host-disconnected-policy.js";
+export type {
+  ScoringPolicy,
+  ScoringPolicyId,
+} from "./policies/scoring-policy.js";
+export { asScoringPolicyId } from "./policies/scoring-policy.js";
 export type {
   AudioSeconds,
   ClientMonoMs,
