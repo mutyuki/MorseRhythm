@@ -1,5 +1,9 @@
 <script lang="ts">
-  import type { ActionErrorCode, ActionResult } from "@morse/application";
+  import type {
+    ActionErrorCode,
+    ActionResult,
+    ScoringResult,
+  } from "@morse/application";
   import { onMount } from "svelte";
 
   import {
@@ -8,6 +12,7 @@
     type DebugSelectionInfo,
     createDebugClient,
   } from "./bootstrap/create-debug-client.js";
+  import type { ScoringScenario } from "./debug-ui/test-inputs.js";
   import DiagnosticsPanel from "./debug-ui/DiagnosticsPanel.svelte";
   import HostPanel from "./debug-ui/HostPanel.svelte";
   import {
@@ -27,6 +32,8 @@
   let view = $state(client.getSnapshot());
   let actionMessage = $state("");
   let clockNowMs = $state(Number(clock.now()));
+  let scoringSelected: ScoringScenario | null = $state(null);
+  let scoringResult: ScoringResult | null = $state(null);
 
   let mode: Mode = $state("mock");
 
@@ -57,6 +64,14 @@
   async function runAction(action: FixtureAction) {
     const result = await client.actions[action]();
     actionMessage = describeResult(result);
+  }
+
+  function selectScoring(scenario: ScoringScenario) {
+    scoringSelected = scenario;
+    const inputs = debug.scoringInputs;
+    scoringResult = inputs
+      ? client.submitTestPerformance(inputs[scenario])
+      : null;
   }
 
   function advanceFakeClock() {
@@ -119,7 +134,13 @@
 
 <main>
   <HostPanel {view} onAction={runAction} />
-  <ParticipantPanel {view} {assignment} />
+  <ParticipantPanel
+    {view}
+    {assignment}
+    onSelectScoring={selectScoring}
+    {scoringResult}
+    {scoringSelected}
+  />
   <DiagnosticsPanel
     {view}
     {config}

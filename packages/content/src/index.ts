@@ -1,3 +1,5 @@
+export type { Pattern } from "@morse/domain";
+export { createPattern } from "@morse/domain";
 export type {
   BattleConfig,
   BattleConfigError,

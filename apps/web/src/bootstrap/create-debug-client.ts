@@ -1,10 +1,12 @@
-import type { GameClient } from "@morse/application";
+import type { FixtureClient, PlayedNote } from "@morse/application";
 import {
   asPlayerId,
   assignRound,
   createFixtureClient,
+  createPrototypeCompatibleScoringPolicy,
 } from "@morse/application";
 import {
+  createPattern,
   createProductBattleConfigSnapshot,
   DEFAULT_BATTLE_CONFIG,
   selectQuestions,
@@ -13,6 +15,8 @@ import {
 
 import { FakeClock } from "../../../../tests/support/fake-clock.js";
 import { createSeededRandom } from "../../../../tests/support/seeded-random.js";
+import type { ScoringScenario } from "../debug-ui/test-inputs.js";
+import { createScoringTestInputs } from "../debug-ui/test-inputs.js";
 
 /** 診断面で使う固定seed。戦闘開始seedの固定を再現する。 */
 export const DEBUG_SEED = "debug-seed";
@@ -60,9 +64,10 @@ export interface DebugSelectionInfo {
 /** 仮UIへ注入するクライアント・偽時計・設定・選択情報。 */
 export interface DebugClientBundle {
   readonly assignment: DebugAssignmentInfo | null;
-  readonly client: GameClient;
+  readonly client: FixtureClient;
   readonly clock: FakeClock;
   readonly config: DebugConfigInfo;
+  readonly scoringInputs: Record<ScoringScenario, readonly PlayedNote[]> | null;
   readonly selection: DebugSelectionInfo;
 }
 
@@ -196,14 +201,46 @@ function readAssignment(
 export function createDebugClient(): DebugClientBundle {
   const clock = new FakeClock();
   const setup = readConfigInfo();
-
   const selection = readSelection(setup.required);
+  const selfWord = selection.words.at(0);
+  const pattern = selfWord
+    ? createPattern(selfWord.reading, {
+        barUnits: DEFAULT_BATTLE_CONFIG.barUnits,
+        bpm: DEFAULT_BATTLE_CONFIG.bpm,
+        minimumFrameUnits: DEFAULT_BATTLE_CONFIG.minimumFrameUnits,
+      })
+    : null;
+  const scoringInputs =
+    pattern?.ok === true
+      ? createScoringTestInputs(
+          pattern.pattern.notes,
+          DEFAULT_BATTLE_CONFIG.bpm
+        )
+      : null;
+  const scoring =
+    pattern?.ok === true
+      ? {
+          case: {
+            bpm: DEFAULT_BATTLE_CONFIG.bpm,
+            pattern: pattern.pattern,
+            windows: {
+              closeWindowMs: DEFAULT_BATTLE_CONFIG.closeWindowMs,
+              perfectWindowMs: DEFAULT_BATTLE_CONFIG.perfectWindowMs,
+            },
+          },
+          policy: createPrototypeCompatibleScoringPolicy(),
+        }
+      : null;
 
   return {
     assignment: readAssignment(selection),
-    client: createFixtureClient({ clock }),
+    client: createFixtureClient({
+      clock,
+      ...(scoring ? { scoring } : {}),
+    }),
     clock,
     config: setup.config,
+    scoringInputs,
     selection,
   };
 }

@@ -1,12 +1,26 @@
 <script lang="ts">
-  import type { GameView } from "@morse/application";
+  import type { GameView, ScoringResult } from "@morse/application";
 
   import type { DebugAssignmentInfo } from "../bootstrap/create-debug-client.js";
+  import ScoringPanel from "./ScoringPanel.svelte";
+  import {
+    SCORING_SCENARIOS,
+    type ScoringScenario,
+  } from "./test-inputs.js";
 
   let {
     view,
     assignment,
-  }: { view: GameView; assignment: DebugAssignmentInfo | null } = $props();
+    scoringResult,
+    scoringSelected,
+    onSelectScoring,
+  }: {
+    view: GameView;
+    assignment: DebugAssignmentInfo | null;
+    scoringResult: ScoringResult | null;
+    scoringSelected: ScoringScenario | null;
+    onSelectScoring: (scenario: ScoringScenario) => void;
+  } = $props();
 </script>
 
 <section aria-labelledby="participant-heading" class="panel-section">
@@ -68,4 +82,11 @@
       <tr><th scope="row">復帰後の次問参加待ち</th><td class="unimplemented">未実装（L-09）</td></tr>
     </tbody>
   </table>
+
+  <ScoringPanel
+    onSelect={onSelectScoring}
+    result={scoringResult}
+    scenarios={SCORING_SCENARIOS}
+    selected={scoringSelected}
+  />
 </section>
