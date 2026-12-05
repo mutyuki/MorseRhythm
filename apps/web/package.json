@@ -12,7 +12,8 @@
     "@morse/application": "workspace:*",
     "@morse/browser-runtime": "workspace:*",
     "@morse/content": "workspace:*",
-    "@morse/domain": "workspace:*"
+    "@morse/domain": "workspace:*",
+    "uqr": "0.1.3"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.3",

@@ -3,6 +3,7 @@ import type {
   AudioOutputReadiness,
   AudioRuntimeFault,
   AudioScheduleResult,
+  ExampleNote,
 } from "@morse/application";
 import type { AccompanimentPlan } from "@morse/domain";
 import type {
@@ -124,6 +125,30 @@ export function createAudioOutput(
       return { ok: true };
     },
     scheduledCount: () => scheduled,
+    scheduleExample: (notes: readonly ExampleNote[], exampleOptions) => {
+      const activeRenderer = renderer;
+      if (readiness() !== "ready" || !activeRenderer) {
+        return { error: "AUDIO_UNAVAILABLE", ok: false };
+      }
+      if (!(exampleOptions.bpm > 0)) {
+        return { error: "AUDIO_UNAVAILABLE", ok: false };
+      }
+      const secondsPerUnit = 60 / exampleOptions.bpm / 4;
+      for (const note of notes) {
+        activeRenderer.schedule(
+          {
+            atAudioSeconds:
+              exampleOptions.startsAtAudioSeconds +
+              note.startUnits * secondsPerUnit,
+            atUnits: note.startUnits,
+            role: "example",
+          },
+          soundMap
+        );
+      }
+      scheduled += notes.length;
+      return { ok: true };
+    },
     stop: () => {
       renderer?.stop();
       scheduled = 0;

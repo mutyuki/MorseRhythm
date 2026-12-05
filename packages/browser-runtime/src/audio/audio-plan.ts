@@ -1,5 +1,7 @@
 import type { AccompanimentBeatRole, AccompanimentPlan } from "@morse/domain";
 
+export type ScheduledRole = AccompanimentBeatRole | "example";
+
 /** 1拍は4演奏単位。 */
 const UNITS_PER_BEAT = 4;
 
@@ -7,7 +9,7 @@ const UNITS_PER_BEAT = 4;
 export interface ScheduledClick {
   readonly atAudioSeconds: number;
   readonly atUnits: number;
-  readonly role: AccompanimentBeatRole;
+  readonly role: ScheduledRole;
 }
 
 export interface BuildAudioScheduleOptions {

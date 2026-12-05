@@ -185,10 +185,18 @@ export function createRealClient(
       };
     },
     submitAllPerfect: async () => {
-      await client.actions.submitAttempt([]);
+      // 本番経路では偽提出を送らない（/adminの模擬専用）。
     },
-    submitEmpty: () => client.actions.submitAttempt([]),
-    submitPerfect: () => client.actions.submitAttempt([]),
+    submitEmpty: () =>
+      Promise.resolve({
+        error: "CONFIG_INCOMPLETE",
+        ok: false,
+      } as ActionResult),
+    submitPerfect: () =>
+      Promise.resolve({
+        error: "CONFIG_INCOMPLETE",
+        ok: false,
+      } as ActionResult),
     submitReal: (_index, played) => client.actions.submitAttempt(played),
     subscribe: (listener) => {
       listeners.add(listener);
@@ -213,13 +221,26 @@ export function createRealClient(
       (end, note) => Math.max(end, note.startUnits + note.durationUnits),
       example.frameUnits
     );
+    const startsAtServer = (event as { readonly startsAtServerMonoMs?: number })
+      .startsAtServerMonoMs;
+    const clientEpochNow = performance.timeOrigin + performance.now();
+    const leadSeconds =
+      clockModel && typeof startsAtServer === "number"
+        ? (startsAtServer - (clientEpochNow + clockModel.offsetMs)) / 1000
+        : 0.2;
+    const startsAtAudioSeconds = audio.audioTimeSeconds() + leadSeconds;
     const plan = createAccompanimentPlan({
       bars: Math.max(1, Math.ceil(lastEnd / 16)),
       countInBeats: 4,
     });
     audio.schedule(plan, {
       bpm: round.bpm,
-      startsAtAudioSeconds: audio.audioTimeSeconds() + 0.2,
+      startsAtAudioSeconds,
+    });
+    const secondsPerBeat = 60 / round.bpm;
+    audio.scheduleExample(example.notes, {
+      bpm: round.bpm,
+      startsAtAudioSeconds: startsAtAudioSeconds + 4 * secondsPerBeat,
     });
   });
 
