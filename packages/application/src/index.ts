@@ -1,4 +1,14 @@
-export { asPlayerId } from "@morse/domain";
+export type {
+  JudgedNote,
+  PlayedNote,
+  ScoringPolicy,
+  ScoringResult,
+  ScoringWindows,
+} from "@morse/domain";
+export {
+  asPlayerId,
+  createPrototypeCompatibleScoringPolicy,
+} from "@morse/domain";
 export type {
   ActionAvailability,
   ActionErrorCode,
@@ -54,7 +64,12 @@ export {
   SUBMISSION_STATES,
   SYNC_QUALITIES,
 } from "./client/contracts.js";
-export type { FixtureClientOptions } from "./client/fixture-client.js";
+export type {
+  FixtureClient,
+  FixtureClientOptions,
+  FixtureScoringCase,
+  FixtureScoringOptions,
+} from "./client/fixture-client.js";
 export { createFixtureClient } from "./client/fixture-client.js";
 export type { ClockPort, MonotonicMs } from "./ports/clock.js";
 export { asMonotonicMs } from "./ports/clock.js";

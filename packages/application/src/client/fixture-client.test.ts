@@ -1,5 +1,6 @@
+import type { ScoringInput, ScoringResult } from "@morse/domain";
+import { asScoringPolicyId, createPattern } from "@morse/domain";
 import { describe, expect, it } from "vitest";
-
 import { FakeClock } from "../../../../tests/support/fake-clock.js";
 import { createFixtureClient } from "./fixture-client.js";
 
@@ -135,5 +136,99 @@ describe("fixture クライアント", () => {
 
     early.dispose();
     client.dispose();
+  });
+});
+
+describe("fixture の採点ケース注入", () => {
+  const pattern = createPattern("ねこ", {
+    barUnits: 16,
+    bpm: 120,
+    minimumFrameUnits: 32,
+  });
+  if (!pattern.ok) {
+    throw new Error("テスト譜面を作れません");
+  }
+
+  it("注入したPolicyへ入力と設定を渡して結果を返す", () => {
+    const inputs: ScoringInput[] = [];
+    const fixed: ScoringResult = {
+      ok: true,
+      score: {
+        close: 0,
+        extra: 0,
+        judgments: [],
+        miss: 0,
+        perfect: 0,
+        score: 42,
+      },
+    };
+    const client = createFixtureClient({
+      scoring: {
+        case: {
+          bpm: 120,
+          pattern: pattern.pattern,
+          windows: { closeWindowMs: 100, perfectWindowMs: 50 },
+        },
+        policy: {
+          id: asScoringPolicyId("test-policy"),
+          score: (input) => {
+            inputs.push(input);
+            return fixed;
+          },
+        },
+      },
+    });
+
+    const result = client.submitTestPerformance([
+      { durationMs: 125, startMs: 0 },
+    ]);
+
+    expect(result).toBe(fixed);
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]?.timing).toEqual({
+      bpm: 120,
+      windows: { closeWindowMs: 100, perfectWindowMs: 50 },
+    });
+    expect(inputs[0]?.pattern).toBe(pattern.pattern);
+
+    client.dispose();
+  });
+
+  it("採点ケース未注入・dispose後は CONFIG_INVALID", () => {
+    const plain = createFixtureClient();
+    expect(plain.submitTestPerformance([])).toEqual({
+      error: "CONFIG_INVALID",
+      ok: false,
+    });
+    plain.dispose();
+
+    const scored = createFixtureClient({
+      scoring: {
+        case: {
+          bpm: 120,
+          pattern: pattern.pattern,
+          windows: { closeWindowMs: 100, perfectWindowMs: 50 },
+        },
+        policy: {
+          id: asScoringPolicyId("test-policy"),
+          score: () => ({
+            ok: true,
+            score: {
+              close: 0,
+              extra: 0,
+              judgments: [],
+              miss: 0,
+              perfect: 0,
+              score: 0,
+            },
+          }),
+        },
+      },
+    });
+    scored.dispose();
+    expect(scored.submitTestPerformance([])).toEqual({
+      error: "CONFIG_INVALID",
+      ok: false,
+    });
   });
 });
