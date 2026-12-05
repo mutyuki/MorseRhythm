@@ -1,12 +1,11 @@
 <script lang="ts">
-  import type {
-    ActionErrorCode,
-    ActionResult,
-    GameClient,
-  } from "@morse/application";
+  import type { ActionErrorCode, ActionResult } from "@morse/application";
   import { onMount } from "svelte";
 
-  import { createDebugClient } from "./bootstrap/create-debug-client.js";
+  import {
+    type DebugConfigInfo,
+    createDebugClient,
+  } from "./bootstrap/create-debug-client.js";
   import DiagnosticsPanel from "./debug-ui/DiagnosticsPanel.svelte";
   import HostPanel from "./debug-ui/HostPanel.svelte";
   import {
@@ -18,9 +17,12 @@
   type Mode = "mock" | "device";
   type FixtureAction = "createRoom" | "leaveRoom" | "enableHostAudio";
 
-  const client: GameClient = createDebugClient();
+  const debug = createDebugClient();
+  const { client, clock } = debug;
+  const config: DebugConfigInfo = debug.config;
   let view = $state(client.getSnapshot());
   let actionMessage = $state("");
+  let clockNowMs = $state(Number(clock.now()));
 
   let mode: Mode = $state("mock");
 
@@ -51,6 +53,16 @@
   async function runAction(action: FixtureAction) {
     const result = await client.actions[action]();
     actionMessage = describeResult(result);
+  }
+
+  function advanceFakeClock() {
+    clock.advance(2000);
+    clockNowMs = Number(clock.now());
+  }
+
+  function resetFakeClock() {
+    clock.resetForTest();
+    clockNowMs = Number(clock.now());
   }
 
   onMount(() => {
@@ -104,7 +116,13 @@
 <main>
   <HostPanel {view} onAction={runAction} />
   <ParticipantPanel {view} />
-  <DiagnosticsPanel {view} />
+  <DiagnosticsPanel
+    {view}
+    {config}
+    {clockNowMs}
+    onAdvance={advanceFakeClock}
+    onReset={resetFakeClock}
+  />
 </main>
 
 <section aria-labelledby="status-heading" class="status">

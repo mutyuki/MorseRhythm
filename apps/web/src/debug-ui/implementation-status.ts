@@ -40,7 +40,7 @@ export interface ImplementationStage {
  * 仮UIが描画する唯一の実装状況表。
  *
  * 未実装の段階を実装済みに見せないため、状態はここだけで管理する。
- * L-00 と L-01 は、本人確認が終わるまで「実装中」とし、
+ * L-00〜L-02 は、本人確認が終わるまで「実装中」とし、
  * 確認後に「検証済み」へ上げる。
  */
 export const IMPLEMENTATION_STAGES: readonly ImplementationStage[] =
@@ -61,7 +61,7 @@ export const IMPLEMENTATION_STAGES: readonly ImplementationStage[] =
       id: "L-02",
       label: "設定と決定的な実行環境",
       summary: "BattleConfig、Policy、偽時計と乱数",
-      state: "未着手",
+      state: "実装中",
     },
     {
       id: "L-03",

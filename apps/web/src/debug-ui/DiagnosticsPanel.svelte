@@ -1,7 +1,21 @@
 <script lang="ts">
   import type { GameView } from "@morse/application";
 
-  let { view }: { view: GameView } = $props();
+  import type { DebugConfigInfo } from "../bootstrap/create-debug-client.js";
+
+  let {
+    view,
+    config,
+    clockNowMs,
+    onAdvance,
+    onReset,
+  }: {
+    view: GameView;
+    config: DebugConfigInfo;
+    clockNowMs: number;
+    onAdvance: () => void;
+    onReset: () => void;
+  } = $props();
 </script>
 
 <section aria-labelledby="diagnostics-heading" class="panel-section">
@@ -14,9 +28,23 @@
   </p>
 
   <table>
-    <caption>診断の表示（fixture のテスト値）</caption>
+    <caption>設定と診断の表示（読み取り専用）</caption>
     <tbody>
-      <tr><th scope="row">設定版</th><td>—</td></tr>
+      <tr><th scope="row">設定版</th><td>v{config.version}</td></tr>
+      <tr><th scope="row">設定hash</th><td class="hash">{config.hash}</td></tr>
+      <tr><th scope="row">設定seed</th><td>{config.seed}</td></tr>
+      <tr>
+        <th scope="row">検証エラー</th>
+        <td>
+          {#if config.errors.length === 0}
+            なし
+          {:else}
+            {#each config.errors as error (error.path + error.code)}
+              <span class="error-code">{error.code}</span> {error.path}
+            {/each}
+          {/if}
+        </td>
+      </tr>
       <tr><th scope="row">対象者と除外者</th><td>{view.players.length}人 / 除外0人</td></tr>
       <tr><th scope="row">同期標本</th><td>—</td></tr>
       <tr><th scope="row">推定誤差</th><td>{view.diagnostics.clockOffsetMs ?? "—"}</td></tr>
@@ -27,13 +55,16 @@
     </tbody>
   </table>
 
-  <h3 class="panel-heading">テスト操作</h3>
+  <h3 class="panel-heading">テスト操作（実戦操作とは分離）</h3>
   <p class="hint" id="diagnostics-hint">
-    実戦操作とは分けて表示します。偽時計・入力・切断・遅延・重複提出はL-02以降で実装します。
+    偽時計は表示と期限の確認用です。ゲーム値の編集はできません。正解入力・切断・遅延・重複提出はL-02以降で実装します。
   </p>
+  <p class="fake-clock">偽時計: <strong>{clockNowMs} ms</strong></p>
   <div class="actions">
-    <button aria-describedby="diagnostics-hint" disabled type="button">偽時計を進める</button>
-    <button aria-describedby="diagnostics-hint" disabled type="button">偽時計をリセット</button>
+    <button onclick={onAdvance} type="button">偽時計を2秒進める</button>
+    <button onclick={onReset} type="button">偽時計をリセット</button>
+  </div>
+  <div class="actions">
     <button aria-describedby="diagnostics-hint" disabled type="button">正解入力</button>
     <button aria-describedby="diagnostics-hint" disabled type="button">誤入力</button>
     <button aria-describedby="diagnostics-hint" disabled type="button">切断</button>
