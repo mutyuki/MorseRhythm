@@ -2,6 +2,7 @@
   import type { GameView } from "@morse/application";
 
   import type { DebugBattleStatus } from "../bootstrap/debug-battle.js";
+  import { serverOrigin } from "../bootstrap/server-config.js";
 
   let {
     view,
@@ -47,6 +48,9 @@
   </h2>
   <p class="panel-status">
     部屋コード: {view.roomId ?? "未作成"}
+  </p>
+  <p class="hint">
+    接続先: {serverOrigin || "未設定（VITE_SERVER_ORIGIN）"}
   </p>
 
   <div class="actions">

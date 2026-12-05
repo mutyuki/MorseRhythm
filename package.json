@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "pnpm -r --if-present build",
-    "dev:v2": "pnpm --filter @morse/web dev",
+    "dev:v2": "pnpm --parallel --filter @morse/server --filter @morse/web dev",
     "lint": "biome check .",
     "test": "vitest run",
     "test:ref": "pnpm --dir references/prototype install --frozen-lockfile --ignore-workspace && pnpm --dir references/prototype test",

@@ -1,0 +1,289 @@
+import type {
+  ClientMessage,
+  ConnectionState,
+  ServerMessage,
+  TransportPort,
+} from "@morse/application";
+import type { ClientMessage as ProtocolClientMessage } from "@morse/protocol";
+
+const PROTOCOL_VERSION = "1" as const;
+
+export interface WebSocketTransportOptions {
+  readonly ticket: string;
+  readonly url: string;
+  /** テスト用のWebSocket生成。既定はブラウザーの標準WebSocket。 */
+  readonly webSocketFactory?: (url: string, protocols: string[]) => WebSocket;
+}
+
+export interface WebSocketTransport extends TransportPort {
+  readonly connectionState: () => ConnectionState;
+  readonly endpoint: string;
+  readonly errorCode: () => string | null;
+}
+
+function envelope() {
+  return {
+    connectionSessionId: `session-${crypto.randomUUID()}`,
+    messageId: `message-${crypto.randomUUID()}`,
+    protocolVersion: PROTOCOL_VERSION,
+  };
+}
+
+function toText(data: unknown): string {
+  if (typeof data === "string") {
+    return data;
+  }
+  if (data instanceof ArrayBuffer) {
+    return new TextDecoder().decode(data);
+  }
+  return String(data);
+}
+
+function toProtocolInputs(
+  played: readonly { readonly durationMs: number; readonly startMs: number }[]
+) {
+  const inputs: {
+    kind: "press" | "release";
+    occurredAtClientMonoMs: number;
+    sequence: number;
+  }[] = [];
+  let sequence = 0;
+  for (const note of played) {
+    sequence += 1;
+    inputs.push({
+      kind: "press",
+      occurredAtClientMonoMs: note.startMs,
+      sequence,
+    });
+    sequence += 1;
+    inputs.push({
+      kind: "release",
+      occurredAtClientMonoMs: note.startMs + note.durationMs,
+      sequence,
+    });
+  }
+  return inputs;
+}
+
+/**
+ * ブラウザーの標準 WebSocket を TransportPort の裏へ隠す。
+ * チケットは URL クエリではなくサブプロトコルで渡す。
+ */
+export function createWebSocketTransport(
+  options: WebSocketTransportOptions
+): WebSocketTransport {
+  const listeners = new Set<(message: ServerMessage) => void>();
+  const pending = new Map<number, { readonly type: ClientMessage["type"] }>();
+  let socket: WebSocket | null = null;
+  let state: ConnectionState = "connecting";
+  let errorCode: string | null = null;
+  let lastSnapshot: Record<string, unknown> | null = null;
+  const outbox: string[] = [];
+
+  const emit = (message: ServerMessage) => {
+    for (const listener of [...listeners]) {
+      listener(message);
+    }
+  };
+
+  const snapshotWithConnection = (connection: ConnectionState) =>
+    lastSnapshot ? { ...lastSnapshot, connection } : null;
+
+  const fail = (code: string) => {
+    errorCode = code;
+    state = "offline";
+    const snapshot = snapshotWithConnection("offline");
+    if (snapshot) {
+      emit({ snapshot, type: "snapshot" });
+    }
+  };
+
+  const connect = () => {
+    state = "connecting";
+    const protocols = ["morse.v1", `morse.ticket.${options.ticket}`];
+    const ws = options.webSocketFactory
+      ? options.webSocketFactory(options.url, protocols)
+      : new WebSocket(options.url, protocols);
+    socket = ws;
+
+    ws.addEventListener("open", () => {
+      state = "online";
+      for (const message of outbox.splice(0)) {
+        ws.send(message);
+      }
+    });
+
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: プロトコル種別ごとの分岐を1箇所に保つ
+    ws.addEventListener("message", (event) => {
+      const data = toText(event.data);
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(data) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+
+      if (parsed.type === "room_snapshot") {
+        const snapshot = parsed.snapshot as Record<string, unknown>;
+        lastSnapshot = snapshot;
+        emit({
+          snapshot: { ...snapshot, connection: state },
+          type: "snapshot",
+        });
+        return;
+      }
+
+      if (parsed.type === "error") {
+        const code = String(parsed.code ?? "UNKNOWN");
+        const [requestId] = [...pending.keys()];
+        if (requestId !== undefined) {
+          pending.delete(requestId);
+          emit({
+            requestId,
+            result: { error: code, ok: false },
+            type: "action_result",
+          });
+        }
+        if (code === "UNAUTHORIZED") {
+          fail(code);
+          ws.close();
+        }
+        return;
+      }
+
+      if (parsed.type === "attempt_ack") {
+        const [requestId] =
+          [...pending.entries()].find(
+            ([, value]) => value.type === "submit_attempt"
+          ) ?? [];
+        if (requestId !== undefined) {
+          pending.delete(requestId);
+          emit({ requestId, result: { ok: true }, type: "action_result" });
+        }
+        return;
+      }
+
+      if (parsed.type === "round_resolved") {
+        emit({
+          event: { type: "round_resolved", ...parsed },
+          type: "event",
+        });
+      }
+    });
+
+    ws.addEventListener("close", () => {
+      socket = null;
+      if (state === "online") {
+        state = "offline";
+        const snapshot = snapshotWithConnection("offline");
+        if (snapshot) {
+          emit({ snapshot, type: "snapshot" });
+        }
+      } else if (state === "connecting" && errorCode === null) {
+        fail("CONNECTION_FAILED");
+      }
+    });
+
+    ws.addEventListener("error", () => {
+      if (state === "connecting") {
+        fail("CONNECTION_FAILED");
+      }
+    });
+  };
+
+  const send = (message: ClientMessage) => {
+    const queue = (payload: string) => {
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        outbox.push(payload);
+        return;
+      }
+      socket.send(payload);
+    };
+
+    if (message.type === "submit_attempt") {
+      const battleId = lastSnapshot?.battleId;
+      const roundId = lastSnapshot?.roundId;
+      const epoch = lastSnapshot?.epoch;
+      if (typeof battleId !== "string" || typeof roundId !== "string") {
+        emit({
+          requestId: message.requestId,
+          result: { error: "INVALID_PHASE", ok: false },
+          type: "action_result",
+        });
+        return;
+      }
+      pending.set(message.requestId, { type: message.type });
+      const protocol = {
+        ...envelope(),
+        attemptId: message.attemptId,
+        battleId,
+        epoch: typeof epoch === "number" ? epoch : 0,
+        inputs: toProtocolInputs(message.played),
+        roundId,
+        type: "submit_attempt",
+      } as unknown as ProtocolClientMessage;
+      queue(JSON.stringify(protocol));
+      return;
+    }
+
+    pending.set(message.requestId, { type: message.type });
+
+    let protocol: Record<string, unknown>;
+    switch (message.type) {
+      case "create_room":
+        protocol = { ...envelope(), type: "create_room" };
+        break;
+      case "join_room":
+        protocol = {
+          ...envelope(),
+          roomCode: message.roomCode,
+          type: "join_room",
+        };
+        break;
+      case "ready":
+        protocol = { ...envelope(), type: "ready" };
+        break;
+      case "start_battle":
+        protocol = { ...envelope(), type: "start_battle" };
+        break;
+      case "enable_host_audio":
+        protocol = { ...envelope(), audioReady: true, type: "audio_ready" };
+        break;
+      case "leave_room":
+        protocol = { ...envelope(), type: "leave_room" };
+        break;
+      default:
+        pending.delete(message.requestId);
+        emit({
+          requestId: message.requestId,
+          result: { error: "INVALID_PHASE", ok: false },
+          type: "action_result",
+        });
+        return;
+    }
+    queue(JSON.stringify(protocol));
+  };
+
+  connect();
+
+  return {
+    connectionState: () => state,
+    dispose: () => {
+      listeners.clear();
+      pending.clear();
+      socket?.close();
+      socket = null;
+      state = "offline";
+    },
+    endpoint: options.url,
+    errorCode: () => errorCode,
+    send,
+    state: () => (state === "online" ? "connected" : "disconnected"),
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}

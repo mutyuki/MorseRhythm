@@ -20,3 +20,8 @@ export type {
   RawInput,
 } from "./input/pointer-source.ts";
 export { createPointerSource } from "./input/pointer-source.ts";
+export type {
+  WebSocketTransport,
+  WebSocketTransportOptions,
+} from "./transport/websocket-transport.ts";
+export { createWebSocketTransport } from "./transport/websocket-transport.ts";
