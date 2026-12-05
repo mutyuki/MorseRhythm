@@ -3,7 +3,7 @@ id: T24
 title: "L-10: 時計同期（ClockProbe / ClockModel）と遅延注入を作る"
 status: 未着手
 depends_on: T20
-issue: ""
+issue: "#54 https://github.com/mutyuki/MorseRhythm/issues/54"
 assignee: ""
 ---
 ## 内容
