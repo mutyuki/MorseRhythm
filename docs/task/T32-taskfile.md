@@ -3,7 +3,7 @@ id: T32
 title: "Taskfile を既存 pnpm スクリプトの薄い入口として追加する（補足タスク・L-xx外）"
 status: 未着手
 depends_on: T31
-issue: ""
+issue: "#27 https://github.com/mutyuki/MorseRhythm/issues/27"
 assignee: ""
 ---
 
