@@ -15,6 +15,12 @@ export { buildAudioSchedule } from "./audio/audio-plan.ts";
 export type { ClickSoundSpec, SoundMap } from "./audio/sound-map.ts";
 export { ALTERNATE_SOUND_MAP, DEFAULT_SOUND_MAP } from "./audio/sound-map.ts";
 export type {
+  BuildClockModelOptions,
+  RoundClock,
+} from "./clock/clock-model.ts";
+export { buildClockModel, freezeRoundClock } from "./clock/clock-model.ts";
+export { computeClockSample } from "./clock/clock-probe.ts";
+export type {
   InputAdapter,
   InputAdapterOptions,
   InputClockQuality,
