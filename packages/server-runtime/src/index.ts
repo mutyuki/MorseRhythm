@@ -54,3 +54,9 @@ export type {
   RoundResult,
 } from "./room-actor.ts";
 export { createRoomActor } from "./room-actor.ts";
+export type {
+  ScheduleBroadcast,
+  ScheduleBroadcastOptions,
+  ScheduleReadiness,
+} from "./schedule-broadcast.ts";
+export { createScheduleBroadcaster } from "./schedule-broadcast.ts";

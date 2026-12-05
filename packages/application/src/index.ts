@@ -137,6 +137,15 @@ export type {
 } from "./room/room-engine.ts";
 export { createRoomEngine } from "./room/room-engine.ts";
 export type {
+  CommittedSchedule,
+  RoundScheduleInput,
+  ScheduleCommitResult,
+} from "./room/scheduling.ts";
+export {
+  assertScheduleCommitted,
+  commitRoundSchedule,
+} from "./room/scheduling.ts";
+export type {
   StartConditionError,
   StartConditionInput,
   StartConditionResult,
