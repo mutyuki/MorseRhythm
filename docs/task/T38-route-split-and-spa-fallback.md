@@ -3,7 +3,7 @@ id: T38
 title: "画面を / ・/join/:roomCode ・/admin に分割し SPA フォールバックを実装する"
 status: 未着手
 depends_on: none
-issue: ""
+issue: "#71 https://github.com/mutyuki/MorseRhythm/issues/71"
 assignee: ""
 ---
 
