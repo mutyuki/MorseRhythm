@@ -5,6 +5,36 @@ export type {
   AccompanimentTimeSignature,
 } from "./accompaniment/accompaniment-plan.js";
 export { ACCOMPANIMENT_BEAT_ROLES } from "./accompaniment/accompaniment-plan.js";
+export type { RoundDamage, RoundDamageResult } from "./battle/damage.js";
+export { roundDamage } from "./battle/damage.js";
+export type { Fraction } from "./battle/fraction.js";
+export {
+  addFractions,
+  compareFractions,
+  formatFraction,
+  fraction,
+  fractionToNumber,
+  isZeroFraction,
+  subtractFractions,
+} from "./battle/fraction.js";
+export type { BattleHp } from "./battle/hp.js";
+export {
+  createBattleHp,
+  formatHp,
+  hpToNumber,
+  isHpZero,
+  subtractHp,
+} from "./battle/hp.js";
+export type {
+  BattleOutcome,
+  BattleProgress,
+  ResolveRoundResult,
+} from "./battle/outcome.js";
+export {
+  createBattleProgress,
+  determineOutcome,
+  resolveRound,
+} from "./battle/outcome.js";
 export type {
   BattleConfigSnapshot,
   BattleConfigSnapshotResult,
