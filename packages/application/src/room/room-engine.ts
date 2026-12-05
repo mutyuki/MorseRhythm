@@ -1,0 +1,687 @@
+import type {
+  AssignmentPolicy,
+  DifficultyPolicy,
+  Pattern,
+  PlayerId,
+  RoomId,
+  ScoringPolicy,
+  ScoringWindows,
+} from "@morse/domain";
+import {
+  asBattleId,
+  asPlayerId,
+  asRoundId,
+  asServerMonoMs,
+  createFixedDifficultyPolicy,
+  createSharedAssignmentPolicy,
+} from "@morse/domain";
+
+import type { GameView, PlayerView } from "../client/contracts.js";
+import type { AudioReadinessPort } from "../ports/audio-readiness.js";
+import type {
+  ClientMessage,
+  ServerMessage,
+  TransportPort,
+} from "../ports/transport.js";
+import type { Assignment } from "./assign.js";
+import { assignRound } from "./assign.js";
+import type { BattleState } from "./battle-state.js";
+import { createBattleState } from "./battle-state.js";
+import type { BattleCommand } from "./commands.js";
+import { applyCommand } from "./reducer.js";
+import { checkStartConditions } from "./start-conditions.js";
+
+export interface RoomQuestion {
+  readonly frameUnits: number;
+  readonly pattern: Pattern;
+  readonly patternId: string;
+  readonly questionId: string;
+  readonly units: number;
+}
+
+export interface RoomEngineOptions {
+  readonly assignmentPolicyId?: string;
+  readonly audio: AudioReadinessPort;
+  readonly bpm: number;
+  readonly difficultyPolicyId?: string;
+  readonly epoch: number;
+  readonly maxHp: number;
+  readonly maxPlayers: number;
+  readonly maxRounds: number;
+  readonly questions: readonly RoomQuestion[];
+  readonly roomId: RoomId;
+  readonly scoreMax: number;
+  readonly scoring: ScoringPolicy;
+  readonly windows: ScoringWindows;
+}
+
+export interface RoomEngine {
+  readonly connect: (sessionId: string) => TransportPort;
+}
+
+interface Session {
+  connected: boolean;
+  readonly listeners: Set<(message: ServerMessage) => void>;
+  playerId: PlayerId | null;
+  ready: boolean;
+  role: "host" | "participant" | null;
+  readonly sessionId: string;
+}
+
+interface Participant {
+  pendingNextRound: boolean;
+  readonly playerId: PlayerId;
+  ready: boolean;
+  score: number | null;
+  readonly session: Session;
+}
+
+interface EngineState {
+  assignments: ReadonlyMap<PlayerId, Assignment>;
+  battle: BattleState | null;
+  eligible: readonly PlayerId[];
+  lastScores: ReadonlyMap<PlayerId, number>;
+  revision: number;
+  roundIndex: number;
+  started: boolean;
+  submissions: Map<PlayerId, number>;
+}
+
+const EMPTY_ACCOMPANIMENT = {
+  bars: 0,
+  beats: [],
+  startsAtServerMonoMs: asServerMonoMs(0),
+  timeSignature: { beatsPerBar: 4, beatUnit: 4 },
+} as const;
+
+function emptyView(role: "host" | "participant", roomId: RoomId): GameView {
+  return {
+    availability: {
+      acknowledgeResult: false,
+      cancelInput: false,
+      createRoom: false,
+      enableHostAudio: false,
+      joinRoom: false,
+      leaveRoom: false,
+      press: false,
+      ready: false,
+      release: false,
+      startBattle: false,
+    },
+    battleId: null,
+    boss: { bossId: "boss", hp: 0, lastDamage: null, maxHp: 0 },
+    connection: "offline",
+    diagnostics: {
+      adapterErrors: [],
+      clockOffsetMs: null,
+      excludedReasons: [],
+      receivedCount: 0,
+      rttMs: null,
+      submitDeadlineServerMonoMs: null,
+    },
+    epoch: 0,
+    input: { isAccepted: false, isHeld: false, recordedNoteCount: 0 },
+    isTestFixture: false,
+    phase: "lobby",
+    players: [],
+    revision: 0,
+    role,
+    round: null,
+    roundId: null,
+    roomId,
+    selfPlayerId: null,
+    timing: {
+      audioReadiness: "unknown",
+      nowServerMonoMs: asServerMonoMs(0),
+      phaseEndsAtServerMonoMs: asServerMonoMs(0),
+      phaseStartsAtServerMonoMs: asServerMonoMs(0),
+      syncQuality: "unknown",
+    },
+  };
+}
+
+/**
+ * インメモリの部屋エンジン。メッセージ契約は実通信（T18）と同じ形。
+ * 開発・テスト用で、永続化や複数サーバー同期は持たない。
+ */
+export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
+  const sessions = new Map<string, Session>();
+  const participants = new Map<PlayerId, Participant>();
+  const policies: AssignmentPolicy[] = [createSharedAssignmentPolicy()];
+  const difficulties: DifficultyPolicy[] = [createFixedDifficultyPolicy()];
+  const assignmentPolicyId =
+    options.assignmentPolicyId ?? createSharedAssignmentPolicy().id;
+  const difficultyPolicyId =
+    options.difficultyPolicyId ?? createFixedDifficultyPolicy().id;
+
+  let audioEnabled = false;
+  let state: EngineState = {
+    assignments: new Map(),
+    battle: null,
+    eligible: [],
+    lastScores: new Map(),
+    revision: 0,
+    roundIndex: 0,
+    started: false,
+    submissions: new Map(),
+  };
+
+  const send = (session: Session, message: ServerMessage) => {
+    for (const listener of [...session.listeners]) {
+      listener(message);
+    }
+  };
+
+  const connectedParticipants = () =>
+    [...participants.values()].filter(
+      (participant) => participant.session.connected
+    );
+
+  const playerViews = (selfOnly: PlayerId | null): PlayerView[] => {
+    const visible = selfOnly
+      ? [...participants.values()].filter(
+          (participant) => participant.playerId === selfOnly
+        )
+      : [...participants.values()];
+    return visible.map((participant) => ({
+      connection: participant.session.connected ? "online" : "offline",
+      eligibleFromRound: null,
+      includedInRound: state.eligible.includes(participant.playerId),
+      pendingNextRound: participant.pendingNextRound,
+      playerId: participant.playerId,
+      score: participant.score,
+      submission: state.started ? "idle" : "idle",
+    }));
+  };
+
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: 役割別の読み取りモデルを1箇所で組み立てる
+  const buildView = (session: Session): GameView => {
+    const role = session.role ?? "participant";
+    const base = emptyView(role, options.roomId);
+    const selfPlayerId = session.playerId;
+    const participant = selfPlayerId
+      ? participants.get(selfPlayerId)
+      : undefined;
+    const assignment =
+      selfPlayerId === null
+        ? null
+        : (state.assignments.get(selfPlayerId) ?? null);
+    const question = assignment
+      ? options.questions.find(
+          (candidate) => candidate.questionId === assignment.questionId
+        )
+      : undefined;
+    const pattern = question?.pattern;
+    const hp = state.battle ? state.battle.progress.hp : null;
+    const progress = state.battle?.progress;
+
+    return {
+      ...base,
+      availability: {
+        ...base.availability,
+        acknowledgeResult: state.battle?.phase === "resolve",
+        createRoom: role === "host" && !state.started,
+        enableHostAudio: role === "host" && !audioEnabled,
+        joinRoom: false,
+        leaveRoom: role === "participant" && session.connected,
+        ready: role === "participant" && !participant?.pendingNextRound,
+        startBattle: role === "host" && !state.started,
+      },
+      battleId: state.started ? asBattleId("battle-1") : null,
+      boss: {
+        bossId: "boss",
+        hp: hp
+          ? Math.round(hp.current.numerator / hp.current.denominator)
+          : options.maxHp,
+        lastDamage: null,
+        maxHp: options.maxHp,
+      },
+      connection: session.connected ? "online" : "offline",
+      epoch: options.epoch,
+      phase: state.battle?.phase ?? "lobby",
+      players: playerViews(role === "participant" ? selfPlayerId : null),
+      revision: state.revision,
+      round:
+        assignment && pattern && progress
+          ? {
+              accompaniment: EMPTY_ACCOMPANIMENT,
+              assignment: {
+                assignmentId: assignment.assignmentId,
+                exampleEndsAtUnits: assignment.exampleEndsAtUnits,
+                exampleStartsAtUnits: assignment.exampleStartsAtUnits,
+                patternId: assignment.patternId,
+                playerId: assignment.playerId,
+                questionId: assignment.questionId,
+              },
+              bpm: options.bpm,
+              completedRounds: progress.completedRounds,
+              example: {
+                frameUnits: pattern.frameUnits,
+                notes: pattern.notes.map((note) => ({
+                  durationUnits: note.durationUnits,
+                  startUnits: note.startUnits,
+                })),
+                patternId: question?.patternId ?? "",
+                reading: pattern.kana,
+                rests: pattern.rests.map((rest) => ({
+                  durationUnits: rest.durationUnits,
+                  startUnits: rest.startUnits,
+                })),
+              },
+              inputWindow: {
+                endsAtServerMonoMs: asServerMonoMs(0),
+                startsAtServerMonoMs: asServerMonoMs(0),
+              },
+              maxRounds: progress.maxRounds,
+              showRhythmDuringInput: true,
+            }
+          : null,
+      roundId: state.battle?.roundId ?? null,
+      selfPlayerId,
+      timing: {
+        ...base.timing,
+        nowServerMonoMs: asServerMonoMs(state.revision),
+      },
+    };
+  };
+
+  const broadcast = (effects: ServerMessage[] = []) => {
+    state = { ...state, revision: state.revision + 1 };
+    for (const session of sessions.values()) {
+      if (!session.connected) {
+        continue;
+      }
+      send(session, { snapshot: buildView(session), type: "snapshot" });
+      for (const effect of effects) {
+        send(session, effect);
+      }
+    }
+  };
+
+  const reply = (session: Session, requestId: number, error?: string) => {
+    send(session, {
+      requestId,
+      result: error ? { error, ok: false } : { ok: true },
+      type: "action_result",
+    });
+  };
+
+  const prepareRound = () => {
+    if (!state.battle) {
+      return;
+    }
+    const roundId = asRoundId(`round-${state.roundIndex + 1}`);
+    const current = state.battle;
+    const prepared = runCommand(current, {
+      roundId,
+      type: "prepare_round",
+    });
+    if (!prepared) {
+      return;
+    }
+
+    const eligible = connectedParticipants()
+      .filter((participant) => participant.ready)
+      .map((participant) => participant.playerId);
+    const assignmentResult = assignRound(
+      {
+        assignmentPolicyId,
+        difficultyPolicyId,
+        epoch: options.epoch,
+        players: eligible,
+        questions: options.questions.map((question) => ({
+          frameUnits: question.frameUnits,
+          patternId: question.patternId,
+          questionId: question.questionId,
+          units: question.units,
+        })),
+        roundIndex: state.roundIndex,
+      },
+      { assignmentPolicies: policies, difficultyPolicies: difficulties }
+    );
+    if (!assignmentResult.ok) {
+      return;
+    }
+
+    for (const participant of participants.values()) {
+      if (eligible.includes(participant.playerId)) {
+        participant.pendingNextRound = false;
+      } else {
+        participant.pendingNextRound = true;
+      }
+    }
+
+    state = {
+      ...state,
+      assignments: assignmentResult.assignments,
+      battle: prepared,
+      eligible,
+      roundIndex: state.roundIndex + 1,
+      submissions: new Map(),
+    };
+  };
+
+  const battleId = asBattleId("battle-1");
+
+  const resolveCurrentRound = () => {
+    if (!state.battle) {
+      return;
+    }
+    const scores = state.eligible.map(
+      (playerId) => state.submissions.get(playerId) ?? 0
+    );
+    const { roundId } = state.battle;
+    if (!roundId) {
+      return;
+    }
+    const result = runCommand(state.battle, {
+      revision: state.battle.revision + 1,
+      roundId,
+      scores,
+      type: "resolve_round",
+    });
+    if (!result) {
+      return;
+    }
+
+    const lastScores = new Map<PlayerId, number>();
+    state.eligible.forEach((playerId, index) => {
+      lastScores.set(playerId, scores[index] ?? 0);
+      const participant = participants.get(playerId);
+      if (participant) {
+        participant.score = scores[index] ?? 0;
+      }
+    });
+
+    const damage = result.lastResolution?.damage ?? {
+      denominator: 1,
+      numerator: 0,
+    };
+    const hpBefore = result.lastResolution?.hpBefore ?? damage;
+    const hpAfter = result.lastResolution?.hpAfter ?? damage;
+    const { progress } = result;
+    const resolvedEvent: ServerMessage = {
+      event: {
+        battleId,
+        epoch: options.epoch,
+        eventId: result.lastResolution?.resultId ?? "round-result",
+        occurredAtServerMonoMs: asServerMonoMs(state.revision),
+        result: {
+          damage: Number((damage.numerator / damage.denominator).toFixed(1)),
+          denominator: scores.length,
+          excludedPlayerIds: [],
+          hpAfter: Number((hpAfter.numerator / hpAfter.denominator).toFixed(1)),
+          hpBefore: Number(
+            (hpBefore.numerator / hpBefore.denominator).toFixed(1)
+          ),
+          includedPlayerIds: [...state.eligible],
+          resolvedAtServerMonoMs: asServerMonoMs(state.revision),
+          resultId: result.lastResolution?.resultId ?? "round-result",
+          roundId,
+          scores: state.eligible.map((playerId, index) => ({
+            playerId,
+            score: scores[index] ?? 0,
+          })),
+          totalScore: scores.reduce((total, score) => total + score, 0),
+        },
+        revision: state.revision,
+        roundId,
+        type: "round_resolved",
+      },
+      type: "event",
+    };
+
+    state = { ...state, battle: result, lastScores };
+    const ongoing = progress.outcome === "ongoing";
+    broadcast();
+    for (const session of sessions.values()) {
+      if (session.connected) {
+        send(session, resolvedEvent);
+      }
+    }
+    if (ongoing) {
+      prepareRound();
+      broadcast();
+    }
+  };
+
+  const runCommand = (
+    battle: BattleState,
+    command: BattleCommand
+  ): BattleState | null => {
+    const result = applyCommand(battle, command);
+    return result.ok ? result.state : null;
+  };
+
+  const finishIfEveryoneLeft = () => {
+    if (!(state.started && state.battle)) {
+      return;
+    }
+    if (connectedParticipants().length > 0) {
+      return;
+    }
+    const result = runCommand(state.battle, {
+      reason: "all_players_disconnected",
+      type: "end_battle",
+    });
+    if (result) {
+      state = { ...state, battle: result };
+      broadcast();
+    }
+  };
+
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: メッセージ種別ごとの分岐を1箇所に保つ
+  const handle = (session: Session, message: ClientMessage) => {
+    switch (message.type) {
+      case "create_room":
+        if (session.role !== null) {
+          reply(session, message.requestId, "INVALID_PHASE");
+          return;
+        }
+        session.role = "host";
+        reply(session, message.requestId);
+        broadcast();
+        return;
+
+      case "join_room": {
+        if (message.roomCode !== options.roomId) {
+          reply(session, message.requestId, "CONFIG_INVALID");
+          return;
+        }
+        if (session.role !== null) {
+          reply(session, message.requestId, "INVALID_PHASE");
+          return;
+        }
+        if (participants.size >= options.maxPlayers) {
+          reply(session, message.requestId, "ROOM_FULL");
+          return;
+        }
+        const playerId = asPlayerId(`player-${participants.size + 1}`);
+        const participant: Participant = {
+          pendingNextRound: state.started,
+          playerId,
+          ready: false,
+          score: null,
+          session,
+        };
+        participants.set(playerId, participant);
+        session.playerId = playerId;
+        session.role = "participant";
+        reply(session, message.requestId);
+        broadcast();
+        return;
+      }
+
+      case "ready": {
+        const participant = session.playerId
+          ? participants.get(session.playerId)
+          : undefined;
+        if (!participant) {
+          reply(session, message.requestId, "INVALID_PHASE");
+          return;
+        }
+        participant.ready = true;
+        if (state.started) {
+          participant.pendingNextRound = true;
+        }
+        reply(session, message.requestId);
+        broadcast();
+        return;
+      }
+
+      case "enable_host_audio":
+        if (session.role !== "host") {
+          reply(session, message.requestId, "NOT_HOST");
+          return;
+        }
+        if (!options.audio.isReady()) {
+          reply(session, message.requestId, "AUDIO_UNAVAILABLE");
+          return;
+        }
+        audioEnabled = true;
+        reply(session, message.requestId);
+        broadcast();
+        return;
+
+      case "start_battle": {
+        if (session.role !== "host") {
+          reply(session, message.requestId, "NOT_HOST");
+          return;
+        }
+        if (state.started) {
+          reply(session, message.requestId, "INVALID_PHASE");
+          return;
+        }
+        const condition = checkStartConditions({
+          audioReady: audioEnabled,
+          participants: connectedParticipants().map((participant) => ({
+            ready: participant.ready,
+          })),
+        });
+        if (!condition.ok) {
+          reply(session, message.requestId, condition.error);
+          return;
+        }
+        const created = createBattleState({
+          epoch: options.epoch,
+          maxHp: options.maxHp,
+          maxRounds: options.maxRounds,
+          scoreMax: options.scoreMax,
+        });
+        const started = runCommand(created, { type: "start_battle" });
+        if (!started) {
+          reply(session, message.requestId, "INVALID_PHASE");
+          return;
+        }
+        state = { ...state, battle: started, started: true };
+        prepareRound();
+        reply(session, message.requestId);
+        broadcast();
+        return;
+      }
+
+      case "submit_attempt": {
+        const participant = session.playerId
+          ? participants.get(session.playerId)
+          : undefined;
+        if (!participant) {
+          reply(session, message.requestId, "NOT_HOST");
+          return;
+        }
+        if (message.playerId !== participant.playerId) {
+          reply(session, message.requestId, "FORBIDDEN");
+          return;
+        }
+        const { battle } = state;
+        if (battle?.phase !== "perform") {
+          reply(session, message.requestId, "INVALID_PHASE");
+          return;
+        }
+        if (
+          battle.roundId !== message.roundId ||
+          options.epoch !== message.epoch
+        ) {
+          reply(session, message.requestId, "INVALID_PHASE");
+          return;
+        }
+        const assignment = state.assignments.get(participant.playerId);
+        const question = options.questions.find(
+          (candidate) => candidate.questionId === assignment?.questionId
+        );
+        if (!question) {
+          reply(session, message.requestId, "CONFIG_INVALID");
+          return;
+        }
+        const scored = options.scoring.score({
+          pattern: question.pattern,
+          played: message.played,
+          timing: { bpm: options.bpm, windows: options.windows },
+        });
+        if (!scored.ok) {
+          reply(session, message.requestId, scored.error);
+          return;
+        }
+        state.submissions.set(participant.playerId, scored.score.score);
+        reply(session, message.requestId);
+        broadcast();
+        if (
+          state.eligible.every((playerId) => state.submissions.has(playerId))
+        ) {
+          resolveCurrentRound();
+        }
+        return;
+      }
+
+      case "acknowledge_result":
+        reply(session, message.requestId);
+        return;
+
+      case "leave_room":
+        session.connected = false;
+        if (session.playerId) {
+          const participant = participants.get(session.playerId);
+          if (participant) {
+            participant.session.connected = false;
+          }
+        }
+        reply(session, message.requestId);
+        broadcast();
+        finishIfEveryoneLeft();
+        return;
+
+      default:
+        throw new Error(`unhandled message: ${JSON.stringify(message)}`);
+    }
+  };
+
+  return {
+    connect: (sessionId) => {
+      const session: Session = {
+        connected: true,
+        listeners: new Set(),
+        playerId: null,
+        ready: false,
+        role: null,
+        sessionId,
+      };
+      sessions.set(sessionId, session);
+      send(session, { snapshot: buildView(session), type: "snapshot" });
+
+      return {
+        dispose: () => {
+          session.connected = false;
+          session.listeners.clear();
+          sessions.delete(sessionId);
+        },
+        send: (message) => handle(session, message),
+        state: () => (session.connected ? "connected" : "disconnected"),
+        subscribe: (listener) => {
+          session.listeners.add(listener);
+          return () => {
+            session.listeners.delete(listener);
+          };
+        },
+      };
+    },
+  };
+}
