@@ -234,7 +234,8 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       avatarShape: participant.avatarShape,
       connection: participant.session.connected ? "online" : "offline",
       eligibleFromRound: null,
-      includedInRound: state.eligible.includes(participant.playerId),
+      includedInRound:
+        !state.started || state.eligible.includes(participant.playerId),
       pendingNextRound: participant.pendingNextRound,
       displayName: participant.displayName,
       playerId: participant.playerId,
@@ -267,6 +268,30 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     const pattern = question?.pattern;
     const hp = state.battle ? state.battle.progress.hp : null;
     const progress = state.battle?.progress;
+    const connected = connectedParticipants();
+    const allReady = connected.every((member) => member.ready);
+    const canStart =
+      role === "host" &&
+      (!state.started || state.battle?.phase === "ended") &&
+      (state.battle?.phase === "ended" || (connected.length >= 1 && allReady));
+    const startReason = (() => {
+      if (canStart) {
+        return null;
+      }
+      if (role !== "host") {
+        return "NOT_HOST";
+      }
+      if (connected.length === 0) {
+        return "NOT_ENOUGH_PLAYERS";
+      }
+      if (!allReady) {
+        return "NOT_READY";
+      }
+      if (!audioEnabled) {
+        return "AUDIO_UNAVAILABLE";
+      }
+      return "INVALID_PHASE";
+    })();
 
     return {
       ...base,
@@ -278,8 +303,9 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         joinRoom: false,
         leaveRoom: role === "participant" && session.connected,
         ready: role === "participant" && !participant?.pendingNextRound,
-        startBattle: role === "host" && !state.started,
+        startBattle: canStart,
       },
+      availabilityReasons: startReason ? { startBattle: startReason } : {},
       battleId: state.started ? currentBattleId() : null,
       boss: {
         bossId: "boss",
@@ -289,7 +315,6 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         lastDamage: null,
         maxHp: options.maxHp,
       },
-      availabilityReasons: {},
       connection: session.connected ? "online" : "offline",
       epoch: options.epoch,
       outcome: outcomeOf(state.battle),
