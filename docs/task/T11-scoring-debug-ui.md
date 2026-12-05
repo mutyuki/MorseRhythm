@@ -3,7 +3,7 @@ id: T11
 title: "L-04: 採点を試せる仮UI（正解・ズレ・抜け・余分）を作る"
 status: 未着手
 depends_on: T10
-issue: ""
+issue: "#22 https://github.com/mutyuki/MorseRhythm/issues/22"
 assignee: ""
 ---
 ## 内容

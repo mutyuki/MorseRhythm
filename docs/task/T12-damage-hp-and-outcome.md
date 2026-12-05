@@ -3,7 +3,7 @@ id: T12
 title: "L-05: 有理数のダメージ蓄積・HP・勝敗判定を作る"
 status: 未着手
 depends_on: T10
-issue: ""
+issue: "#23 https://github.com/mutyuki/MorseRhythm/issues/23"
 assignee: ""
 ---
 ## 内容
