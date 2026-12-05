@@ -32,6 +32,10 @@
 
 この記録は「同一マシンのPC2タブ」と自動テストまでの確認であり、**物理スマートフォン・共有スピーカー・実機聴取・携帯回線・公開経路は未確認**です。検証済みと読み替えないこと。
 
+## 実機確認の扱い（2026-12-06 決定）
+
+ユーザーの判断により、物理スマホ・共有スピーカーでの1戦、切断・復帰・ホスト切断の実機確認は**後日ユーザーが実施**し、T28（公開経路・携帯回線の承認プロセス）の実機確認項目へ切り離す。T37のコード・自動テスト・PC2タブ確認の範囲でPRを完了する。未確認のまま「検証済み」とは記載しない。
+
 ## 次にユーザーが試す最短手順
 
 1. リポジトリで `mkdir -p .local-tls && openssl req -x509 -newkey rsa:2048 -nodes -days 7 -keyout .local-tls/key.pem -out .local-tls/cert.pem -subj "/CN=<PCのLAN IP>" -addext "subjectAltName=IP:<PCのLAN IP>"`（詳細は `docs/runbook/local-https.md`）。
