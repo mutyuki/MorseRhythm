@@ -88,6 +88,7 @@ expectTypeOf<keyof GameActions>().toEqualTypeOf<
   | "press"
   | "release"
   | "cancelInput"
+  | "submitAttempt"
 >();
 
 // BattleEnded の理由は2値だけ。

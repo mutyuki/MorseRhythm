@@ -128,6 +128,7 @@ function emptyView(
       ready: false,
       release: false,
       startBattle: false,
+      submitAttempt: false,
     },
     battleId: null,
     boss: { bossId: "boss", hp: 0, lastDamage: null, maxHp: 0 },

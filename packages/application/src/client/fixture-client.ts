@@ -87,6 +87,7 @@ function availabilityOf(state: FixtureState): ActionAvailability {
     ready: false,
     release: false,
     startBattle: false,
+    submitAttempt: false,
   };
 }
 
@@ -230,6 +231,7 @@ export function createFixtureClient(
     press: () => {
       // fixture では入力を受け付けない。
     },
+    submitAttempt: () => reject(INVALID_PHASE),
     ready: () => {
       const closed = ensureOpen();
       return reject(closed ?? INVALID_PHASE);

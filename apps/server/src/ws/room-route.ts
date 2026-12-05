@@ -211,7 +211,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           if (!state.scheduled && timing.phaseStartsAtServerMonoMs) {
             state.scheduled = createScheduleBroadcaster({
               epoch: EPOCH,
-              marginMs: 0,
+              marginMs: -1000,
               nowMs: registry.now,
               startsAtServerMonoMs: timing.phaseStartsAtServerMonoMs,
             });
