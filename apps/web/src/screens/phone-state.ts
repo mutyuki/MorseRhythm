@@ -22,6 +22,12 @@ export function waitReasonOf(
   if (view.phase === "ended") {
     return "ended";
   }
+  if (view.phase === "lobby") {
+    const self = view.players.find(
+      (player) => player.playerId === view.selfPlayerId
+    );
+    return (self?.totalScore ?? 0) > 0 ? "rematch" : "wait";
+  }
   const self = view.players.find(
     (player) => player.playerId === view.selfPlayerId
   );

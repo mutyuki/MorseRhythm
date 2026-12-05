@@ -71,6 +71,18 @@ describe("スマホ画面の状態", () => {
   it("待機文言を優先順に返す", () => {
     expect(waitReasonOf(view(), false)).toBe("wait");
     expect(waitReasonOf(view({ phase: "lobby" }), false)).toBe("wait");
+    expect(
+      waitReasonOf(
+        view({
+          phase: "lobby",
+          players: view().players.map((player) => ({
+            ...player,
+            totalScore: 100,
+          })),
+        }),
+        false
+      )
+    ).toBe("rematch");
     expect(waitReasonOf(view({ phase: "ended" }), false)).toBe("ended");
     expect(waitReasonOf(view(), true)).toBe("host_disconnected");
     expect(waitReasonOf(view({ connection: "reconnecting" }), false)).toBe(

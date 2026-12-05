@@ -2,7 +2,13 @@
   import PlayerShape from "./PlayerShape.svelte";
   import { displayNameOf, seatLabel, seatStatus, type SeatPlayer } from "./seat-states.js";
 
-  let { players = [] }: { players?: readonly SeatPlayer[] } = $props();
+  let {
+    players = [],
+    verdicts = {},
+  }: {
+    players?: readonly SeatPlayer[];
+    verdicts?: Readonly<Record<string, "perfect" | "close" | "miss" | undefined>>;
+  } = $props();
 </script>
 
 <div class="grid" aria-label="参加者">
@@ -11,7 +17,7 @@
     <div class="seat" class:empty={!player}>
       {#if player}
         <div class:inactive={seatStatus(player) !== "normal"} class="avatar">
-          <PlayerShape shape={player.avatarShape} />
+          <PlayerShape shape={player.avatarShape} verdict={verdicts[player.playerId] ?? null} />
         </div>
         <p class="name">{displayNameOf(player, players)}</p>
         {#if seatLabel(player)}

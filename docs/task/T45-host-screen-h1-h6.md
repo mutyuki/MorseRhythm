@@ -1,10 +1,10 @@
 ---
 id: T45
 title: "本番ホスト画面 H1〜H6（受付・敵の登場・お手本・カラオケ・攻撃・リザルト）を実装する"
-status: 未着手
+status: 完了
 depends_on: T43, T44
-issue: ""
-assignee: ""
+issue: "#85 https://github.com/mutyuki/MorseRhythm/issues/85"
+assignee: "Issue Developer"
 ---
 
 ## 内容

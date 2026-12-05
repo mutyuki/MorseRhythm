@@ -168,7 +168,7 @@
 
   function down(event: PointerEvent) {
     event.preventDefault();
-    if (!pressable || !view?.input.isAccepted || pressed) {
+    if (!pressable || pressed) {
       return;
     }
     pressed = true;
