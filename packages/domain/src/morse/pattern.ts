@@ -1,5 +1,5 @@
-import { normalizeReading } from "./normalize-reading.js";
-import { WABUN } from "./wabun.js";
+import { normalizeReading } from "./normalize-reading.ts";
+import { WABUN } from "./wabun.ts";
 
 /** 音の種類。 */
 export type PatternMark = "dot" | "dash";

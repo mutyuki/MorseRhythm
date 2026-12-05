@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { createFixtureBattleConfig } from "../../../tests/fixtures/battle-config.js";
+import { createFixtureBattleConfig } from "../../../tests/fixtures/battle-config.ts";
 import {
   createProductBattleConfigSnapshot,
   DEFAULT_BATTLE_CONFIG,
   deriveMaxHp,
   validateProductBattleConfig,
-} from "./battle-config.js";
+} from "./battle-config.ts";
 
 const createBattleConfigSnapshot = createProductBattleConfigSnapshot;
 

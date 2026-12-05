@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { fraction } from "./fraction.js";
+import { fraction } from "./fraction.ts";
 import {
   createBattleHp,
   formatHp,
   hpToNumber,
   isHpZero,
   subtractHp,
-} from "./hp.js";
+} from "./hp.ts";
 
 describe("HP", () => {
   it("最大HPから開始し、ダメージを正確に引く", () => {

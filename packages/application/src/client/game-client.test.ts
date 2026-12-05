@@ -5,9 +5,9 @@ import {
   createPrototypeCompatibleScoringPolicy,
 } from "@morse/domain";
 import { describe, expect, it } from "vitest";
-import type { RoomEngineOptions } from "../room/room-engine.js";
-import { createRoomEngine } from "../room/room-engine.js";
-import { createGameClient } from "./game-client.js";
+import type { RoomEngineOptions } from "../room/room-engine.ts";
+import { createRoomEngine } from "../room/room-engine.ts";
+import { createGameClient } from "./game-client.ts";
 
 const TIMING = { barUnits: 16, bpm: 120, minimumFrameUnits: 32 };
 const WINDOWS = { closeWindowMs: 100, perfectWindowMs: 50 };

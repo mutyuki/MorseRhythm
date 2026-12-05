@@ -1,4 +1,4 @@
-import type { ServerMonoMs } from "../time.js";
+import type { ServerMonoMs } from "../time.ts";
 
 /** 伴奏の拍の役割。音色や音源は実行環境側のsoundMapが決める。 */
 export const ACCOMPANIMENT_BEAT_ROLES = ["accent", "weak", "countIn"] as const;

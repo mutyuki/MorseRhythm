@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+
+import { createConnectionAuth, ticketFromRequest } from "./connection-auth.ts";
+import { createRoomRegistry } from "./room-registry.ts";
+
+describe("部屋レジストリとチケット", () => {
+  it("ホスト用チケットは部屋に紐づき、1回だけ使える", () => {
+    const registry = createRoomRegistry();
+    const { room, ticket } = registry.createRoom();
+
+    expect(ticket.role).toBe("host");
+    expect(ticket.roomId).toBe(room.roomId);
+    expect(ticket.roomCode).toBe(room.code);
+    expect(registry.findRoomByCode(room.code)?.roomId).toBe(room.roomId);
+
+    const first = registry.redeemTicket(ticket.ticket);
+    expect(first).toEqual({
+      expiresAtMs: ticket.expiresAtMs,
+      role: "host",
+      roomId: room.roomId,
+    });
+    expect(registry.redeemTicket(ticket.ticket)).toBeNull();
+  });
+
+  it("参加者用チケットは部屋に紐づかず、期限切れは使えない", () => {
+    let now = 1000;
+    const registry = createRoomRegistry({ now: () => now });
+    const ticket = registry.createJoinTicket();
+
+    expect(ticket.role).toBe("participant");
+    expect("roomId" in ticket).toBe(false);
+    expect(registry.peekTicket(ticket.ticket)?.role).toBe("participant");
+
+    now = ticket.expiresAtMs;
+    expect(registry.peekTicket(ticket.ticket)).toBeNull();
+    expect(registry.redeemTicket(ticket.ticket)).toBeNull();
+  });
+
+  it("終了要求を積み、取り出しで空になる", () => {
+    const registry = createRoomRegistry();
+    const { room } = registry.createRoom();
+
+    registry.enqueueFinishRequest({
+      reason: "host_disconnected",
+      roomId: room.roomId,
+    });
+    registry.enqueueFinishRequest({
+      reason: "host_disconnected",
+      roomId: room.roomId,
+    });
+    expect(registry.takeFinishRequests()).toHaveLength(2);
+    expect(registry.takeFinishRequests()).toHaveLength(0);
+  });
+});
+
+describe("接続チケットの取り出し", () => {
+  it("ヘッダー・Bearer・サブプロトコルから読み、クエリは見ない", () => {
+    const make = (headers: Record<string, string>) =>
+      new Request("http://localhost/ws?ticket=query-token", { headers });
+
+    expect(ticketFromRequest(make({ "x-morse-ticket": "t1" }))).toBe("t1");
+    expect(ticketFromRequest(make({ authorization: "Bearer t2" }))).toBe("t2");
+    expect(
+      ticketFromRequest(
+        make({ "sec-websocket-protocol": "morse.v1, morse.ticket.t3" })
+      )
+    ).toBe("t3");
+    expect(ticketFromRequest(make({}))).toBeNull();
+  });
+
+  it("認証判定では消費せず、identify で1回だけ消費する", () => {
+    const registry = createRoomRegistry();
+    const ticket = registry.createJoinTicket();
+    const auth = createConnectionAuth(registry);
+    const request = new Request("http://localhost/ws", {
+      headers: { "x-morse-ticket": ticket.ticket },
+    });
+
+    expect(auth.authorizeUpgrade(request)).toBe(true);
+    expect(auth.identifyUpgrade(request)?.role).toBe("participant");
+    expect(auth.authorizeUpgrade(request)).toBe(false);
+  });
+});

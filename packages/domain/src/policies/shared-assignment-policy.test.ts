@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { asPlayerId } from "../ids.js";
-import type { AssignmentQuestion } from "./assignment-policy.js";
-import { createSharedAssignmentPolicy } from "./shared-assignment-policy.js";
+import { asPlayerId } from "../ids.ts";
+import type { AssignmentQuestion } from "./assignment-policy.ts";
+import { createSharedAssignmentPolicy } from "./shared-assignment-policy.ts";
 
 const QUESTIONS: readonly AssignmentQuestion[] = [
   { patternId: "w001", questionId: "w001" },

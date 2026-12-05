@@ -9,12 +9,27 @@ import {
 /** 接続認証の境界。T33ではスタブ、実認証はT19が決める。 */
 export interface UpgradeAuthorizationPort {
   readonly authorizeUpgrade: (request: Request) => boolean;
+  /** 認証済みの資格。未指定なら null。 */
+  readonly identifyUpgrade?: (request: Request) => unknown;
+}
+
+export interface WebSocketHandlers {
+  readonly onClose?: (event: unknown, ws: unknown) => void;
+  readonly onMessage?: (event: unknown, ws: unknown) => void;
+  readonly onOpen?: (event: unknown, ws: unknown) => void;
+}
+
+/** 認証済みの資格から WS のハンドラーを作る境界。 */
+export interface WebSocketPort {
+  readonly handlers: (identity: unknown) => WebSocketHandlers;
 }
 
 export interface CreateAppOptions {
+  readonly api?: Hono;
   readonly enableTestRoutes?: boolean;
   readonly ports: UpgradeAuthorizationPort;
   readonly webDistPath?: string;
+  readonly websocket?: WebSocketPort;
 }
 
 /**
@@ -35,15 +50,14 @@ export function createApp(options: CreateAppOptions): Hono {
       // ハンドシェイク前に拒否し、接続を残さない。
       return c.json({ error: "unauthorized" }, 401);
     }
-    return upgradeWebSocket(c, {
-      onMessage: () => {
-        // T19 が部屋のメッセージ処理を載せる。
-      },
-      onOpen: () => {
-        // 接続後の処理は T19 が載せる。
-      },
-    });
+    const identity = options.ports.identifyUpgrade?.(c.req.raw) ?? null;
+    const handlers = options.websocket?.handlers(identity) ?? {};
+    return upgradeWebSocket(c, handlers as never);
   });
+
+  if (options.api) {
+    app.route("/", options.api);
+  }
 
   if (options.enableTestRoutes) {
     app.get("/__test/boom", () => {

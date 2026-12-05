@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DOMAIN_PACKAGE_NAME, DOMAIN_VERSION, domainVersion } from "./index.js";
+import { DOMAIN_PACKAGE_NAME, DOMAIN_VERSION, domainVersion } from "./index.ts";
 
 const SEMVER = /^\d+\.\d+\.\d+$/u;
 

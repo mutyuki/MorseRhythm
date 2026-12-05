@@ -1,4 +1,4 @@
-import type { Pattern } from "../morse/pattern.js";
+import type { Pattern } from "../morse/pattern.ts";
 
 declare const difficultyPolicyBrand: unique symbol;
 

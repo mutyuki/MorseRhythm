@@ -11,6 +11,9 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
+    "@morse/application": "workspace:*",
+    "@morse/domain": "workspace:*",
+    "@morse/protocol": "workspace:*",
     "hono": "4.13.23",
     "ws": "8.23.1"
   },

@@ -1,9 +1,9 @@
 import { asPlayerId, asRoundId, formatHp, hpToNumber } from "@morse/domain";
 import { describe, expect, it } from "vitest";
 
-import { createBattleState } from "./battle-state.js";
-import type { BattleEffect, CommandResult } from "./reducer.js";
-import { applyCommand } from "./reducer.js";
+import { createBattleState } from "./battle-state.ts";
+import type { BattleEffect, CommandResult } from "./reducer.ts";
+import { applyCommand } from "./reducer.ts";
 
 const CONFIG = { epoch: 1, maxHp: 100, maxRounds: 3, scoreMax: 100 };
 

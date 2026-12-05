@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { ProtocolMessageType } from "./messages.js";
-import { validateMessage } from "./validate.js";
+import type { ProtocolMessageType } from "./messages.ts";
+import { validateMessage } from "./validate.ts";
 
 const ENVELOPE = {
   connectionSessionId: "sess-1",

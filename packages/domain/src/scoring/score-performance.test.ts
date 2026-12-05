@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { createPattern } from "../morse/pattern.js";
-import { scorePerformance } from "./score-performance.js";
+import { createPattern } from "../morse/pattern.ts";
+import { scorePerformance } from "./score-performance.ts";
 
 const TIMING = { barUnits: 16, bpm: 120, minimumFrameUnits: 32 };
 const WINDOWS = { closeWindowMs: 100, perfectWindowMs: 50 };

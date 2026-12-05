@@ -1,6 +1,6 @@
-import type { ScoringPolicy } from "../policies/scoring-policy.js";
-import { asScoringPolicyId } from "../policies/scoring-policy.js";
-import { scorePerformance } from "./score-performance.js";
+import type { ScoringPolicy } from "../policies/scoring-policy.ts";
+import { asScoringPolicyId } from "../policies/scoring-policy.ts";
+import { scorePerformance } from "./score-performance.ts";
 
 /** 現行互換の採点ポリシーID。 */
 export const PROTOTYPE_COMPATIBLE_SCORING_POLICY_ID = asScoringPolicyId(

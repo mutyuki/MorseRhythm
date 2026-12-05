@@ -16,20 +16,20 @@ import {
   createSharedAssignmentPolicy,
 } from "@morse/domain";
 
-import type { GameView, PlayerView } from "../client/contracts.js";
-import type { AudioReadinessPort } from "../ports/audio-readiness.js";
+import type { GameView, PlayerView } from "../client/contracts.ts";
+import type { AudioReadinessPort } from "../ports/audio-readiness.ts";
 import type {
   ClientMessage,
   ServerMessage,
   TransportPort,
-} from "../ports/transport.js";
-import type { Assignment } from "./assign.js";
-import { assignRound } from "./assign.js";
-import type { BattleState } from "./battle-state.js";
-import { createBattleState } from "./battle-state.js";
-import type { BattleCommand } from "./commands.js";
-import { applyCommand } from "./reducer.js";
-import { checkStartConditions } from "./start-conditions.js";
+} from "../ports/transport.ts";
+import type { Assignment } from "./assign.ts";
+import { assignRound } from "./assign.ts";
+import type { BattleState } from "./battle-state.ts";
+import { createBattleState } from "./battle-state.ts";
+import type { BattleCommand } from "./commands.ts";
+import { applyCommand } from "./reducer.ts";
+import { checkStartConditions } from "./start-conditions.ts";
 
 export interface RoomQuestion {
   readonly frameUnits: number;

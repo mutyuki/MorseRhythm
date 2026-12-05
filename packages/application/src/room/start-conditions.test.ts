@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkStartConditions } from "./start-conditions.js";
+import { checkStartConditions } from "./start-conditions.ts";
 
 describe("開始条件", () => {
   it("参加者1人以上・全員ready・音声readyで開始できる", () => {

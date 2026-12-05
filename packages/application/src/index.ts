@@ -57,7 +57,7 @@ export type {
   SubmissionState,
   SyncQuality,
   TimingView,
-} from "./client/contracts.js";
+} from "./client/contracts.ts";
 export {
   ACTION_ERROR_CODES,
   AUDIO_READINESS,
@@ -68,28 +68,28 @@ export {
   PLAYER_ROLES,
   SUBMISSION_STATES,
   SYNC_QUALITIES,
-} from "./client/contracts.js";
+} from "./client/contracts.ts";
 export type {
   FixtureClient,
   FixtureClientOptions,
   FixtureScoringCase,
   FixtureScoringOptions,
-} from "./client/fixture-client.js";
-export { createFixtureClient } from "./client/fixture-client.js";
+} from "./client/fixture-client.ts";
+export { createFixtureClient } from "./client/fixture-client.ts";
 export type {
   CreateGameClientOptions,
   InMemoryGameClient,
-} from "./client/game-client.js";
-export { createGameClient } from "./client/game-client.js";
-export type { AudioReadinessPort } from "./ports/audio-readiness.js";
-export type { ClockPort, MonotonicMs } from "./ports/clock.js";
-export { asMonotonicMs } from "./ports/clock.js";
-export type { RandomPort } from "./ports/random.js";
+} from "./client/game-client.ts";
+export { createGameClient } from "./client/game-client.ts";
+export type { AudioReadinessPort } from "./ports/audio-readiness.ts";
+export type { ClockPort, MonotonicMs } from "./ports/clock.ts";
+export { asMonotonicMs } from "./ports/clock.ts";
+export type { RandomPort } from "./ports/random.ts";
 export type {
   ClientMessage,
   ServerMessage,
   TransportPort,
-} from "./ports/transport.js";
+} from "./ports/transport.ts";
 export type {
   AssignError,
   Assignment,
@@ -97,34 +97,34 @@ export type {
   AssignRoundOptions,
   AssignRoundResult,
   RoundQuestion,
-} from "./room/assign.js";
-export { assignRound } from "./room/assign.js";
+} from "./room/assign.ts";
+export { assignRound } from "./room/assign.ts";
 export type {
   BattleState,
   BattleStateConfig,
   BattleTerminationReason,
   RoundResolution,
-} from "./room/battle-state.js";
-export { createBattleState } from "./room/battle-state.js";
+} from "./room/battle-state.ts";
+export { createBattleState } from "./room/battle-state.ts";
 export type {
   BattleCommand,
   BattleEndCommandReason,
-} from "./room/commands.js";
+} from "./room/commands.ts";
 export type {
   BattleEffect,
   BattleErrorCode,
   CommandResult,
-} from "./room/reducer.js";
-export { applyCommand } from "./room/reducer.js";
+} from "./room/reducer.ts";
+export { applyCommand } from "./room/reducer.ts";
 export type {
   RoomEngine,
   RoomEngineOptions,
   RoomQuestion,
-} from "./room/room-engine.js";
-export { createRoomEngine } from "./room/room-engine.js";
+} from "./room/room-engine.ts";
+export { createRoomEngine } from "./room/room-engine.ts";
 export type {
   StartConditionError,
   StartConditionInput,
   StartConditionResult,
-} from "./room/start-conditions.js";
-export { checkStartConditions } from "./room/start-conditions.js";
+} from "./room/start-conditions.ts";
+export { checkStartConditions } from "./room/start-conditions.ts";

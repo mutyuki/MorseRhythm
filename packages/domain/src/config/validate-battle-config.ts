@@ -1,7 +1,7 @@
-import type { AssignmentPolicyId } from "../policies/assignment-policy.js";
-import type { DamagePolicyId } from "../policies/damage-policy.js";
-import type { DifficultyPolicyId } from "../policies/difficulty-policy.js";
-import type { HostDisconnectedPolicyId } from "../policies/host-disconnected-policy.js";
+import type { AssignmentPolicyId } from "../policies/assignment-policy.ts";
+import type { DamagePolicyId } from "../policies/damage-policy.ts";
+import type { DifficultyPolicyId } from "../policies/difficulty-policy.ts";
+import type { HostDisconnectedPolicyId } from "../policies/host-disconnected-policy.ts";
 
 /** 検証エラーの種類。表示文言は持たず、UIが組み立てる。 */
 export type BattleConfigErrorCode = "CONFIG_INCOMPLETE" | "CONFIG_INVALID";

@@ -1,5 +1,5 @@
-import type { DifficultyPolicy } from "./difficulty-policy.js";
-import { asDifficultyPolicyId } from "./difficulty-policy.js";
+import type { DifficultyPolicy } from "./difficulty-policy.ts";
+import { asDifficultyPolicyId } from "./difficulty-policy.ts";
 
 /** 進行で難化しない既定の難易度ポリシーID。 */
 export const FIXED_DIFFICULTY_POLICY_ID = asDifficultyPolicyId("fixed.v1");

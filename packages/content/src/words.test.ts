@@ -1,8 +1,8 @@
 import { createPattern } from "@morse/domain";
 import { describe, expect, it } from "vitest";
 import wordsSnapshot from "../../../tests/fixtures/words.v1.snapshot.json";
-import { validateWordsContent } from "./validate-content.js";
-import { morseOf, WORDS_V1_FILE, WORDS_V1_PATTERN_TIMING } from "./words.js";
+import { validateWordsContent } from "./validate-content.ts";
+import { morseOf, WORDS_V1_FILE, WORDS_V1_PATTERN_TIMING } from "./words.ts";
 
 describe("words.v1 の読み込み", () => {
   it("200件・初級120/中級80・ID連番で読み込める", () => {

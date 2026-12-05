@@ -8,7 +8,7 @@ import {
   fractionToNumber,
   isZeroFraction,
   subtractFractions,
-} from "./fraction.js";
+} from "./fraction.ts";
 
 describe("有理数", () => {
   it("約分と符号を正規化する", () => {

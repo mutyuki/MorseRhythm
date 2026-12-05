@@ -6,39 +6,39 @@ export type {
   BattleConfigSnapshot,
   BattleConfigSnapshotResult,
   BattleConfigValidation,
-} from "./battle-config.js";
+} from "./battle-config.ts";
 export {
   createProductBattleConfigSnapshot,
   DEFAULT_BATTLE_CONFIG,
   deriveMaxHp,
   KNOWN_PRODUCT_VERSIONS,
   validateProductBattleConfig,
-} from "./battle-config.js";
+} from "./battle-config.ts";
 export type {
   RandomSource,
   SelectionError,
   SelectionResult,
-} from "./content-pool.js";
+} from "./content-pool.ts";
 export {
   getContentPool,
   selectFromPool,
   selectQuestions,
   WORDS_V1_POOL,
-} from "./content-pool.js";
+} from "./content-pool.ts";
 export type {
   ContentError,
   ContentErrorCode,
   WordPool,
   WordsContentValidation,
-} from "./validate-content.js";
-export { validateWordsContent } from "./validate-content.js";
+} from "./validate-content.ts";
+export { validateWordsContent } from "./validate-content.ts";
 export type {
   WordDifficulty,
   WordsFileWord,
-} from "./words.js";
+} from "./words.ts";
 export {
   morseOf,
   WORDS_V1_EXPECTED,
   WORDS_V1_FILE,
   WORDS_V1_PATTERN_TIMING,
-} from "./words.js";
+} from "./words.ts";

@@ -1,6 +1,6 @@
-import type { WordPool } from "./validate-content.js";
-import { validateWordsContent } from "./validate-content.js";
-import { WORDS_V1_EXPECTED, WORDS_V1_FILE } from "./words.js";
+import type { WordPool } from "./validate-content.ts";
+import { validateWordsContent } from "./validate-content.ts";
+import { WORDS_V1_EXPECTED, WORDS_V1_FILE } from "./words.ts";
 
 /** 乱数の最小契約。application の RandomPort と構造的に互換。 */
 export interface RandomSource {

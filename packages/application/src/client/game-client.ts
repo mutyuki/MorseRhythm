@@ -4,7 +4,7 @@ import type {
   ClientMessage,
   ServerMessage,
   TransportPort,
-} from "../ports/transport.js";
+} from "../ports/transport.ts";
 import type {
   ActionResult,
   GameActions,
@@ -12,7 +12,7 @@ import type {
   GameView,
   PlayerRole,
   PresentationEvent,
-} from "./contracts.js";
+} from "./contracts.ts";
 
 export interface CreateGameClientOptions {
   readonly role: PlayerRole;

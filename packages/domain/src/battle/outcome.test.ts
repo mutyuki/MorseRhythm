@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { fraction } from "./fraction.js";
+import { fraction } from "./fraction.ts";
 import {
   createBattleProgress,
   determineOutcome,
   resolveRound,
-} from "./outcome.js";
+} from "./outcome.ts";
 
 const CONFIG = { maxHp: 100, maxRounds: 3, scoreMax: 100 };
 const perfect = Array.from({ length: 10 }, () => 100);
