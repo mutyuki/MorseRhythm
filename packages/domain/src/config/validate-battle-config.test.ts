@@ -46,7 +46,7 @@ describe("BattleConfig の検証", () => {
 
   it.each([
     ["maxPlayers", 0],
-    ["maxPlayers", 11],
+    ["maxPlayers", 9],
     ["maxRounds", 0],
     ["bpm", 0],
     ["scoreMax", 0],
@@ -143,6 +143,21 @@ describe("BattleConfig の検証", () => {
       for (const error of result.errors) {
         expect(Object.keys(error).sort()).toEqual(["code", "path"]);
       }
+    }
+  });
+
+  it("maxPlayers は8と1が有効、9はフィールドパス付きで無効", () => {
+    for (const maxPlayers of [8, 1]) {
+      const result = validate(createFixtureBattleConfig({ maxPlayers }));
+      expect(result.ok).toBe(true);
+    }
+    const invalid = validate(createFixtureBattleConfig({ maxPlayers: 9 }));
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.errors).toContainEqual({
+        code: "CONFIG_INVALID",
+        path: "maxPlayers",
+      });
     }
   });
 

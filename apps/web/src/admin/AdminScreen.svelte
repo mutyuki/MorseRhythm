@@ -245,7 +245,7 @@
     onCreateRoom={() => run(() => battle.createRoom())}
     onEnableAudio={() => run(() => battle.enableAudio())}
     onReadyAll={() => run(() => battle.readyAll())}
-    onRunPerfect={() => run(() => battle.runPerfectBattle(10, 10))}
+    onRunPerfect={() => run(() => battle.runPerfectBattle(8, 10))}
     onStart={() => run(() => battle.start())}
     onSubmitAll={() => run(() => battle.submitAllPerfect())}
     startReason={startReason()}

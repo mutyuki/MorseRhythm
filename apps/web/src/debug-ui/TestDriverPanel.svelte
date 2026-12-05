@@ -20,9 +20,9 @@
     { id: "one-perfect", label: "1人・満点", scores: [100] },
     { id: "two-mixed", label: "2人・100/0", scores: [100, 0] },
     {
-      id: "ten-perfect",
-      label: "10人・満点",
-      scores: Array.from({ length: 10 }, () => 100),
+      id: "eight-perfect",
+      label: "8人・満点",
+      scores: Array.from({ length: 8 }, () => 100),
     },
     { id: "zero", label: "全員0点", scores: [0] },
   ];

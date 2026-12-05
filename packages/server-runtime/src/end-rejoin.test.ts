@@ -61,7 +61,7 @@ describe("復帰と新規途中参加", () => {
     }
   });
 
-  it("新規は新IDを発行し、次問から参加、10人まで", () => {
+  it("新規は新IDを発行し、次問から参加、8人まで", () => {
     const result = createJoinPolicy().join({
       currentRoundIndex: 0,
       ended: false,
@@ -73,7 +73,7 @@ describe("復帰と新規途中参加", () => {
       expect(result.player.eligibleFromRound).toBe(1);
     }
 
-    const full = Array.from({ length: 10 }, (_, index) => ({
+    const full = Array.from({ length: 8 }, (_, index) => ({
       eligibleFromRound: null,
       pendingNextRound: false,
       playerId: `p${index + 1}`,
@@ -94,7 +94,7 @@ describe("復帰と新規途中参加", () => {
     });
     expect(rejoinFull.kind).toBe("rejoined");
     if (rejoinFull.kind !== "error") {
-      expect(rejoinFull.players).toHaveLength(10);
+      expect(rejoinFull.players).toHaveLength(8);
     }
   });
 

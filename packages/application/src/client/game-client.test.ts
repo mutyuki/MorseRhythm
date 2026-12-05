@@ -38,7 +38,7 @@ function baseOptions(
     bpm: 120,
     epoch: 1,
     maxHp: 1000,
-    maxPlayers: 10,
+    maxPlayers: 8,
     maxRounds: 20,
     questions: PATTERNS.map((pattern, index) => ({
       frameUnits: pattern.frameUnits,
@@ -124,13 +124,13 @@ describe("開始条件と役割", () => {
     });
   });
 
-  it("11人目の接続は ROOM_FULL", async () => {
+  it("9人目の接続は ROOM_FULL", async () => {
     const { engine, host } = setup();
     await host.actions.createRoom();
     await Promise.all(
-      Array.from({ length: 10 }, (_, index) => joined(engine, `p${index + 1}`))
+      Array.from({ length: 8 }, (_, index) => joined(engine, `p${index + 1}`))
     );
-    const extra = participant(engine, "p11");
+    const extra = participant(engine, "p9");
     expect(await extra.actions.joinRoom("ROOM1")).toEqual({
       error: "ROOM_FULL",
       ok: false,
@@ -211,11 +211,11 @@ describe("2人の提出とダメージ", () => {
 });
 
 describe("開始後の参加とスナップショット", () => {
-  it("10人の snapshot が同じHP・roundIdで、revision が単調増加する", async () => {
+  it("8人の snapshot が同じHP・roundIdで、revision が単調増加する", async () => {
     const { engine, host } = setup();
     await host.actions.createRoom();
     const players: Awaited<ReturnType<typeof joined>>[] = await Promise.all(
-      Array.from({ length: 10 }, (_, index) => joined(engine, `p${index + 1}`))
+      Array.from({ length: 8 }, (_, index) => joined(engine, `p${index + 1}`))
     );
     await Promise.all(players.map((client) => client.actions.ready()));
     await host.actions.enableHostAudio();

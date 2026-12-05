@@ -16,7 +16,7 @@ export interface JoinPolicy {
 
 /** 上限10人と終了済み拒否を1箇所に固定する。 */
 export function createJoinPolicy(options: JoinPolicyOptions = {}): JoinPolicy {
-  const maxPlayers = options.maxPlayers ?? 10;
+  const maxPlayers = options.maxPlayers ?? 8;
   return {
     join: (input) => joinOrRejoin(input, maxPlayers),
   };

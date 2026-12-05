@@ -25,10 +25,10 @@ describe("仮UIの模擬対戦（実GameClient経由）", () => {
 
   it("10人全員満点で10ラウンド進めるとHP0で勝利し、11問目が出ない", async () => {
     const battle = createDebugBattle();
-    expect(await battle.runPerfectBattle(10, 10)).toEqual({ ok: true });
+    expect(await battle.runPerfectBattle(8, 10)).toEqual({ ok: true });
 
     const status = battle.status();
-    expect(status.participants).toHaveLength(10);
+    expect(status.participants).toHaveLength(8);
     expect(status.host.boss.hp).toBe(0);
     expect(status.host.phase).toBe("ended");
     expect(status.host.round?.completedRounds).toBe(10);

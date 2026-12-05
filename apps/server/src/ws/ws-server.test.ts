@@ -453,7 +453,7 @@ describe("実socketの部屋サーバー", () => {
     expect(a.socket.readyState).toBe(WebSocket.OPEN);
   });
 
-  it("11人目はROOM_FULLで拒否し、接続は維持する", async () => {
+  it("9人目はROOM_FULLで拒否し、接続は維持する", async () => {
     const roomTicket = await issueTicket("create_room");
     const host = await connect(roomTicket.ticket as string);
     await waitFor(host, (message) => message.type === "room_snapshot");
@@ -461,36 +461,36 @@ describe("実socketの部屋サーバー", () => {
     const joined: Client[] = [];
     joined.push(
       ...(await Promise.all(
-        Array.from({ length: 10 }, async () =>
+        Array.from({ length: 8 }, async () =>
           joinAsParticipant((await issueTicket("join")).ticket as string, code)
         )
       ))
     );
 
-    const eleventh = await connect(
+    const overflow = await connect(
       (await issueTicket("join")).ticket as string
     );
-    send(eleventh, { roomCode: code, type: "join_room" });
+    send(overflow, { roomCode: code, type: "join_room" });
     const error = await waitFor(
-      eleventh,
+      overflow,
       (message) => message.type === "error"
     );
     expect(error.code).toBe("ROOM_FULL");
-    expect(eleventh.socket.readyState).toBe(WebSocket.OPEN);
+    expect(overflow.socket.readyState).toBe(WebSocket.OPEN);
 
     const latest = snapshotOf(
       await waitFor(
         host,
         (message) =>
           message.type === "room_snapshot" &&
-          (snapshotOf(message).players as unknown[]).length === 10
+          (snapshotOf(message).players as unknown[]).length === 8
       )
     );
-    expect((latest.players as unknown[]).length).toBe(10);
+    expect((latest.players as unknown[]).length).toBe(8);
     for (const client of joined) {
       client.socket.close();
     }
-    eleventh.socket.close();
+    overflow.socket.close();
   }, 20_000);
 
   it("別部屋の提出をFORBIDDENで拒否する", async () => {

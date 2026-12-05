@@ -44,7 +44,7 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
   damagePolicyId: asDamagePolicyId("average.v1"),
   difficultyPolicyId: asDifficultyPolicyId("fixed.v1"),
   hostDisconnectedPolicyId: asHostDisconnectedPolicyId("end_battle.v1"),
-  maxPlayers: 10,
+  maxPlayers: 8,
   maxRounds: 20,
   minimumFrameUnits: 32,
   perfectRoundsToDefeat: 10,

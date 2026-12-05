@@ -19,7 +19,7 @@ function setup() {
     collectGraceMs: 100,
     epoch: 1,
     maxHp: 1000,
-    maxPlayers: 10,
+    maxPlayers: 8,
     maxRounds: 3,
     now: () => now,
     questions: [

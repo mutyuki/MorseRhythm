@@ -17,7 +17,7 @@ describe("製品の既定設定", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(deriveMaxHp(result.config)).toBe(1000);
-      expect(result.config.maxPlayers).toBe(10);
+      expect(result.config.maxPlayers).toBe(8);
       expect(result.config.maxRounds).toBe(20);
       expect(result.config.contentPoolId).toBe("words.v1");
       expect(result.config.accompanimentId).toBe("click.v1");
