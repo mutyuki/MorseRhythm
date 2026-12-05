@@ -221,10 +221,21 @@
 
   :global(main) {
     display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
     max-width: 960px;
     margin: 0 auto;
     padding: 0 16px;
+  }
+
+  :global(main > section:last-child) {
+    grid-column: 1 / -1;
+  }
+
+  @media (width < 760px) {
+    :global(main) {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   :global(main section) {

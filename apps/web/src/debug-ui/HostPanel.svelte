@@ -24,7 +24,7 @@
 
 <section aria-labelledby="host-heading" class="panel-section">
   <h2 class="panel-heading" id="host-heading">
-    ホスト
+    ホスト画面
     {#if view.isTestFixture}<span class="test-badge">テスト表示</span>{/if}
   </h2>
   <p class="panel-status">

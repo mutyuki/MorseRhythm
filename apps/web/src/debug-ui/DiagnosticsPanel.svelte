@@ -6,7 +6,7 @@
 
 <section aria-labelledby="diagnostics-heading" class="panel-section">
   <h2 class="panel-heading" id="diagnostics-heading">
-    診断
+    診断画面
     {#if view.isTestFixture}<span class="test-badge">テスト表示</span>{/if}
   </h2>
   <p class="panel-status">

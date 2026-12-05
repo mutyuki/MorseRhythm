@@ -6,7 +6,7 @@
 
 <section aria-labelledby="participant-heading" class="panel-section">
   <h2 class="panel-heading" id="participant-heading">
-    参加者
+    参加者画面
     {#if view.isTestFixture}<span class="test-badge">テスト表示</span>{/if}
   </h2>
   <p class="panel-status">
