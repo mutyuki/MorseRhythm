@@ -2,8 +2,8 @@ import type {
   BattleConfig,
   BattleConfigError,
   KnownContentVersions,
-} from "./validate-battle-config.js";
-import { validateBattleConfig } from "./validate-battle-config.js";
+} from "./validate-battle-config.ts";
+import { validateBattleConfig } from "./validate-battle-config.ts";
 
 /** スナップショットの形式版。破壊的な変更時に上げる。 */
 export const BATTLE_CONFIG_SNAPSHOT_VERSION = 1;

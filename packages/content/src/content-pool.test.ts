@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { createSeededRandom } from "../../../tests/support/seeded-random.js";
+import { createSeededRandom } from "../../../tests/support/seeded-random.ts";
 import {
   getContentPool,
   selectFromPool,
   selectQuestions,
   WORDS_V1_POOL,
-} from "./content-pool.js";
+} from "./content-pool.ts";
 
 function idsOf(words: readonly { readonly id: string }[]): string[] {
   return words.map((word) => word.id);

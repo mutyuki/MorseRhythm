@@ -1,5 +1,5 @@
-import type { Fraction } from "./fraction.js";
-import { fraction } from "./fraction.js";
+import type { Fraction } from "./fraction.ts";
+import { fraction } from "./fraction.ts";
 
 /** ラウンドの整数得点から求めたダメージ。 */
 export interface RoundDamage {

@@ -1,4 +1,4 @@
-import type { PlayerId } from "../ids.js";
+import type { PlayerId } from "../ids.ts";
 
 declare const assignmentPolicyBrand: unique symbol;
 

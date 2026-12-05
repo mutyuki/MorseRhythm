@@ -1,8 +1,8 @@
 import type { ScoringInput, ScoringResult } from "@morse/domain";
 import { asScoringPolicyId, createPattern } from "@morse/domain";
 import { describe, expect, it } from "vitest";
-import { FakeClock } from "../../../../tests/support/fake-clock.js";
-import { createFixtureClient } from "./fixture-client.js";
+import { FakeClock } from "../../../../tests/support/fake-clock.ts";
+import { createFixtureClient } from "./fixture-client.ts";
 
 describe("fixture クライアント", () => {
   it("テスト表示用の初期状態を返す", () => {

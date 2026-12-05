@@ -11,8 +11,8 @@ import type {
 } from "@morse/domain";
 import { asPlayerId, asRoomId, asServerMonoMs } from "@morse/domain";
 
-import type { ClockPort } from "../ports/clock.js";
-import { asMonotonicMs } from "../ports/clock.js";
+import type { ClockPort } from "../ports/clock.ts";
+import { asMonotonicMs } from "../ports/clock.ts";
 import type {
   ActionAvailability,
   ActionResult,
@@ -21,7 +21,7 @@ import type {
   GameActions,
   GameClient,
   GameView,
-} from "./contracts.js";
+} from "./contracts.ts";
 
 /**
  * fixture クライアントの生成オプション。

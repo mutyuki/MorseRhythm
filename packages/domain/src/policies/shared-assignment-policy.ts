@@ -1,9 +1,9 @@
-import type { PlayerId } from "../ids.js";
+import type { PlayerId } from "../ids.ts";
 import type {
   AssignmentPolicy,
   AssignmentQuestion,
-} from "./assignment-policy.js";
-import { asAssignmentPolicyId } from "./assignment-policy.js";
+} from "./assignment-policy.ts";
+import { asAssignmentPolicyId } from "./assignment-policy.ts";
 
 /** 全員同じ問題を割り当てる既定ポリシーのID。 */
 export const SHARED_ASSIGNMENT_POLICY_ID = asAssignmentPolicyId("shared.v1");

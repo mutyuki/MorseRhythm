@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { roundDamage } from "./damage.js";
-import { fraction } from "./fraction.js";
+import { roundDamage } from "./damage.ts";
+import { fraction } from "./fraction.ts";
 
 function damageOf(scores: readonly number[]) {
   const result = roundDamage(scores);

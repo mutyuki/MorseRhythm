@@ -1,10 +1,10 @@
 import { createPattern } from "@morse/domain";
-import type { WordDifficulty, WordsFileWord } from "./words.js";
+import type { WordDifficulty, WordsFileWord } from "./words.ts";
 import {
   morseOf,
   WORDS_V1_EXPECTED,
   WORDS_V1_PATTERN_TIMING,
-} from "./words.js";
+} from "./words.ts";
 
 /** 内容検証のエラーコード。 */
 export type ContentErrorCode =

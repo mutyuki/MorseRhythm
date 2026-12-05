@@ -1,5 +1,5 @@
-import type { JudgedNote, ScoringWindows } from "../policies/scoring-policy.js";
-import { judge } from "./judge.js";
+import type { JudgedNote, ScoringWindows } from "../policies/scoring-policy.ts";
+import { judge } from "./judge.ts";
 
 /** 整列対象の音。時刻はms。 */
 export interface TimedNote {

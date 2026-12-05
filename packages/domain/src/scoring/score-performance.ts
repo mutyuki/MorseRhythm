@@ -1,12 +1,12 @@
-import { unitsToMs } from "../morse/timing.js";
+import { unitsToMs } from "../morse/timing.ts";
 import type {
   JudgedNote,
   ScoringInput,
   ScoringResult,
   ScoringWindows,
-} from "../policies/scoring-policy.js";
-import type { TimedNote } from "./align.js";
-import { align } from "./align.js";
+} from "../policies/scoring-policy.ts";
+import type { TimedNote } from "./align.ts";
+import { align } from "./align.ts";
 
 function isValidTiming(bpm: number, windows: ScoringWindows): boolean {
   return (

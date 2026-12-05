@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { EXPECTED_NORMALIZED } from "../../../../tests/fixtures/morse-expectations.js";
-import { normalizeReading } from "./normalize-reading.js";
-import { createPattern } from "./pattern.js";
+import { EXPECTED_NORMALIZED } from "../../../../tests/fixtures/morse-expectations.ts";
+import { normalizeReading } from "./normalize-reading.ts";
+import { createPattern } from "./pattern.ts";
 
 const TIMING = { barUnits: 16, bpm: 120, minimumFrameUnits: 32 };
 

@@ -7,7 +7,7 @@ import type {
   ServerMonoMs,
 } from "@morse/domain";
 
-import type { ProtocolAccompanimentPlan } from "./accompaniment.js";
+import type { ProtocolAccompanimentPlan } from "./accompaniment.ts";
 
 /** すべてのメッセージに付く共通情報。 */
 export interface MessageEnvelope {

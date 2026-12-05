@@ -1,8 +1,8 @@
 import type { AssignmentPolicy } from "@morse/domain";
 import { asAssignmentPolicyId, asPlayerId } from "@morse/domain";
 import { describe, expect, it } from "vitest";
-import type { Assignment, RoundQuestion } from "./assign.js";
-import { assignRound } from "./assign.js";
+import type { Assignment, RoundQuestion } from "./assign.ts";
+import { assignRound } from "./assign.ts";
 
 const QUESTIONS: readonly RoundQuestion[] = [
   { frameUnits: 32, patternId: "w001", questionId: "w001", units: 9 },

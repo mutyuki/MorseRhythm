@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { WABUN } from "./wabun.js";
+import { WABUN } from "./wabun.ts";
 
 const SYMBOLS_ONLY = /^[.-]+$/u;
 

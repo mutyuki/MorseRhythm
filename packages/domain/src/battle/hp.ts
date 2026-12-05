@@ -1,11 +1,11 @@
-import type { Fraction } from "./fraction.js";
+import type { Fraction } from "./fraction.ts";
 import {
   formatFraction,
   fraction,
   fractionToNumber,
   isZeroFraction,
   subtractFractions,
-} from "./fraction.js";
+} from "./fraction.ts";
 
 /** HP。現在値は有理数で保持し、丸めた値を累積しない。 */
 export interface BattleHp {

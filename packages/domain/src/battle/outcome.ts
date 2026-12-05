@@ -1,7 +1,7 @@
-import { roundDamage } from "./damage.js";
-import type { Fraction } from "./fraction.js";
-import type { BattleHp } from "./hp.js";
-import { createBattleHp, isHpZero, subtractHp } from "./hp.js";
+import { roundDamage } from "./damage.ts";
+import type { Fraction } from "./fraction.ts";
+import type { BattleHp } from "./hp.ts";
+import { createBattleHp, isHpZero, subtractHp } from "./hp.ts";
 
 /** 戦闘の状態。 */
 export type BattleOutcome = "ongoing" | "won" | "lost";

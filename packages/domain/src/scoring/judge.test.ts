@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { judge } from "./judge.js";
+import { judge } from "./judge.ts";
 
 const WINDOWS = { closeWindowMs: 100, perfectWindowMs: 50 };
 

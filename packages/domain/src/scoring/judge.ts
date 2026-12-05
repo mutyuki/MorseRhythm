@@ -1,7 +1,7 @@
 import type {
   ScoringVerdict,
   ScoringWindows,
-} from "../policies/scoring-policy.js";
+} from "../policies/scoring-policy.ts";
 
 /** 浮動小数の境界ゆれを吸収する許容差（ms）。 */
 const EPSILON_MS = 1e-5;

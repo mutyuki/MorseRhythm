@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createFixedDifficultyPolicy } from "./fixed-difficulty-policy.js";
+import { createFixedDifficultyPolicy } from "./fixed-difficulty-policy.ts";
 
 describe("FixedDifficultyPolicy", () => {
   it("演奏枠から難易度を決める（32=easy、48=normal）", () => {

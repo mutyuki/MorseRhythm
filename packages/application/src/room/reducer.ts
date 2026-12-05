@@ -1,7 +1,7 @@
 import { resolveRound } from "@morse/domain";
 
-import type { BattleState, RoundResolution } from "./battle-state.js";
-import type { BattleCommand } from "./commands.js";
+import type { BattleState, RoundResolution } from "./battle-state.ts";
+import type { BattleCommand } from "./commands.ts";
 
 /** コマンド拒否の理由。 */
 export type BattleErrorCode =

@@ -6,9 +6,9 @@ import type {
   RoundId,
   ServerMonoMs,
 } from "@morse/domain";
-import type { ProtocolAccompanimentPlan } from "./accompaniment.js";
-import { ACCOMPANIMENT_BEAT_ROLES } from "./accompaniment.js";
-import type { ProtocolError, ValidationResult } from "./errors.js";
+import type { ProtocolAccompanimentPlan } from "./accompaniment.ts";
+import { ACCOMPANIMENT_BEAT_ROLES } from "./accompaniment.ts";
+import type { ProtocolError, ValidationResult } from "./errors.ts";
 import type {
   BattleEndedMessage,
   BattleScope,
@@ -17,8 +17,8 @@ import type {
   ProtocolMessageType,
   RoundPlan,
   RoundPlanAssignment,
-} from "./messages.js";
-import { PROTOCOL_MESSAGE_TYPES } from "./messages.js";
+} from "./messages.ts";
+import { PROTOCOL_MESSAGE_TYPES } from "./messages.ts";
 
 export const MAX_MESSAGE_BYTES = 65_536;
 export const MAX_INPUTS = 512;

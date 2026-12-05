@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { EXPECTED_PATTERNS } from "../../../../tests/fixtures/morse-expectations.js";
-import { createPattern } from "./pattern.js";
-import { unitsToMs } from "./timing.js";
+import { EXPECTED_PATTERNS } from "../../../../tests/fixtures/morse-expectations.ts";
+import { createPattern } from "./pattern.ts";
+import { unitsToMs } from "./timing.ts";
 
 const TIMING = {
   barUnits: 16,

@@ -6,7 +6,7 @@ import type {
 } from "@morse/domain";
 import { createBattleProgress } from "@morse/domain";
 
-import type { BattlePhase } from "../client/contracts.js";
+import type { BattlePhase } from "../client/contracts.ts";
 
 /** 戦闘終了の理由。勝敗とネットワーク終了を区別する。 */
 export type BattleTerminationReason =

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { validateWordsContent } from "./validate-content.js";
-import { WORDS_V1_FILE } from "./words.js";
+import { validateWordsContent } from "./validate-content.ts";
+import { WORDS_V1_FILE } from "./words.ts";
 
 interface MutableWordsFile {
   contentVersion: string;

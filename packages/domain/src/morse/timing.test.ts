@@ -5,7 +5,7 @@ import {
   countInDurationMs,
   unitDurationMs,
   unitsToMs,
-} from "./timing.js";
+} from "./timing.ts";
 
 describe("単位と時間", () => {
   it("BPM120では1単位125ms、1拍500ms、4拍2秒", () => {

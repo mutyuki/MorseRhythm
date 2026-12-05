@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { createFixtureBattleConfig } from "../../../../tests/fixtures/battle-config.js";
-import type { BattleConfigError } from "./validate-battle-config.js";
-import { validateBattleConfig } from "./validate-battle-config.js";
+import { createFixtureBattleConfig } from "../../../../tests/fixtures/battle-config.ts";
+import type { BattleConfigError } from "./validate-battle-config.ts";
+import { validateBattleConfig } from "./validate-battle-config.ts";
 
 const KNOWN_VERSIONS = {
   accompanimentIds: ["click.v1"],

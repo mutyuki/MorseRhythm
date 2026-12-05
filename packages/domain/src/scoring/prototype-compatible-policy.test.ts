@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import cases from "../../../../tests/fixtures/scoring-cases.json";
-import { createPattern } from "../morse/pattern.js";
-import { judge } from "./judge.js";
+import { createPattern } from "../morse/pattern.ts";
+import { judge } from "./judge.ts";
 import {
   createPrototypeCompatibleScoringPolicy,
   PROTOTYPE_COMPATIBLE_SCORING_POLICY_ID,
-} from "./prototype-compatible-policy.js";
+} from "./prototype-compatible-policy.ts";
 
 const TIMING = { barUnits: 16, bpm: cases.pattern.bpm, minimumFrameUnits: 32 };
 const pattern = createPattern(cases.pattern.reading, TIMING);
