@@ -1,27 +1,48 @@
 {
-	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-	"files": {
-		"includes": [
-			"**",
-			"!!**/node_modules",
-			"!!**/dist",
-			"!!**/coverage",
-			"!!docs",
-			"!!references/prototype",
-			"!!pnpm-lock.yaml"
-		]
-	},
-	"markdown": {
-		"formatter": {
-			"enabled": false
-		},
-		"linter": {
-			"enabled": false
-		}
-	},
-	"yaml": {
-		"formatter": {
-			"enabled": false
-		}
-	}
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "extends": ["ultracite/biome/core"],
+  "files": {
+    "includes": [
+      "!!**/node_modules",
+      "!!**/dist",
+      "!!**/coverage",
+      "!!docs",
+      "!!references/prototype",
+      "!!pnpm-lock.yaml"
+    ]
+  },
+  "markdown": {
+    "formatter": { "enabled": false },
+    "linter": { "enabled": false }
+  },
+  "yaml": { "formatter": { "enabled": false } },
+  "linter": {
+    "rules": {
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": ["**/references/prototype/**"],
+                "message": "参照プロトタイプを新構成から直接 import しないでください。必要な処理は仕様を照合して packages/ へ移植します。"
+              },
+              {
+                "group": [
+                  "../../src/**",
+                  "../../../src/**",
+                  "../../../../src/**"
+                ],
+                "message": "旧 src/ のコードを新構成から直接 import しないでください。"
+              },
+              {
+                "group": ["@morse/*/src/**"],
+                "message": "他パッケージの内部ファイルではなく公開入口（@morse/<package>）を import してください。"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
 }

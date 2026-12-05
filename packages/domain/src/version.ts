@@ -6,6 +6,6 @@ export const DOMAIN_VERSION = "0.0.0";
 
 /** 公開する版情報。呼び出し側で書き換えられないよう凍結する。 */
 export const domainVersion = Object.freeze({
-	name: DOMAIN_PACKAGE_NAME,
-	version: DOMAIN_VERSION,
+  name: DOMAIN_PACKAGE_NAME,
+  version: DOMAIN_VERSION,
 });
