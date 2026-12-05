@@ -3,7 +3,7 @@ id: T9
 title: "L-03: 割当Policy（Shared / FixedDifficulty）と参加者別 Assignment を作る"
 status: 未着手
 depends_on: T8
-issue: ""
+issue: "#18 https://github.com/mutyuki/MorseRhythm/issues/18"
 assignee: ""
 ---
 ## 内容

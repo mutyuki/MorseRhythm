@@ -12,7 +12,7 @@
 | [T6](T6-clock-and-random-ports.md) | L-02: `ClockPort / RandomPort` と偽時計・決定的実行を作る | 完了 | [#11](https://github.com/mutyuki/MorseRhythm/issues/11) |
 | [T7](T7-morse-pattern-and-timing.md) | L-03: 和文モールス変換・譜面・時間枠を移植する | 完了 | [#12](https://github.com/mutyuki/MorseRhythm/issues/12) |
 | [T8](T8-words-v1-content-and-selection.md) | L-03: `words.v1` 200語のコンテンツ読み込み・導出値検証・seed選択を作る | 完了 | [#15](https://github.com/mutyuki/MorseRhythm/issues/15) |
-| [T9](T9-assignment-policies.md) | L-03: 割当Policy（Shared / FixedDifficulty）と参加者別 Assignment を作る | 未着手 | — |
+| [T9](T9-assignment-policies.md) | L-03: 割当Policy（Shared / FixedDifficulty）と参加者別 Assignment を作る | 未着手 | [#18](https://github.com/mutyuki/MorseRhythm/issues/18) |
 | [T10](T10-scoring-policy.md) | L-04: 現行互換の採点Policyを実装する | 未着手 | — |
 | [T11](T11-scoring-debug-ui.md) | L-04: 採点を試せる仮UI（正解・ズレ・抜け・余分）を作る | 未着手 | — |
 | [T12](T12-damage-hp-and-outcome.md) | L-05: 有理数のダメージ蓄積・HP・勝敗判定を作る | 未着手 | — |
