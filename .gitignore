@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.DS_Store
+coverage/
+test-results/
+playwright-report/
+.playwright-mcp/
+README.prototype.local.md
+.env
+.env.*
+!.env.example
+*.log
