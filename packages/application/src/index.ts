@@ -75,9 +75,20 @@ export type {
   FixtureScoringOptions,
 } from "./client/fixture-client.js";
 export { createFixtureClient } from "./client/fixture-client.js";
+export type {
+  CreateGameClientOptions,
+  InMemoryGameClient,
+} from "./client/game-client.js";
+export { createGameClient } from "./client/game-client.js";
+export type { AudioReadinessPort } from "./ports/audio-readiness.js";
 export type { ClockPort, MonotonicMs } from "./ports/clock.js";
 export { asMonotonicMs } from "./ports/clock.js";
 export type { RandomPort } from "./ports/random.js";
+export type {
+  ClientMessage,
+  ServerMessage,
+  TransportPort,
+} from "./ports/transport.js";
 export type {
   AssignError,
   Assignment,
@@ -104,3 +115,15 @@ export type {
   CommandResult,
 } from "./room/reducer.js";
 export { applyCommand } from "./room/reducer.js";
+export type {
+  RoomEngine,
+  RoomEngineOptions,
+  RoomQuestion,
+} from "./room/room-engine.js";
+export { createRoomEngine } from "./room/room-engine.js";
+export type {
+  StartConditionError,
+  StartConditionInput,
+  StartConditionResult,
+} from "./room/start-conditions.js";
+export { checkStartConditions } from "./room/start-conditions.js";

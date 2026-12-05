@@ -1,0 +1,284 @@
+import type { Pattern } from "@morse/domain";
+import {
+  asRoomId,
+  createPattern,
+  createPrototypeCompatibleScoringPolicy,
+} from "@morse/domain";
+import { describe, expect, it } from "vitest";
+import type { RoomEngineOptions } from "../room/room-engine.js";
+import { createRoomEngine } from "../room/room-engine.js";
+import { createGameClient } from "./game-client.js";
+
+const TIMING = { barUnits: 16, bpm: 120, minimumFrameUnits: 32 };
+const WINDOWS = { closeWindowMs: 100, perfectWindowMs: 50 };
+
+function patternOf(reading: string): Pattern {
+  const result = createPattern(reading, TIMING);
+  if (!result.ok) {
+    throw new Error("テスト譜面を作れません");
+  }
+  return result.pattern;
+}
+
+const PATTERNS = [patternOf("ねこ"), patternOf("そら")];
+
+function exactPlayed(pattern: Pattern) {
+  const unit = 60_000 / 120 / 4;
+  return pattern.notes.map((note) => ({
+    durationMs: note.durationUnits * unit,
+    startMs: note.startUnits * unit,
+  }));
+}
+
+function baseOptions(
+  overrides: Partial<RoomEngineOptions> = {}
+): RoomEngineOptions {
+  return {
+    audio: { isReady: () => true },
+    bpm: 120,
+    epoch: 1,
+    maxHp: 1000,
+    maxPlayers: 10,
+    maxRounds: 20,
+    questions: PATTERNS.map((pattern, index) => ({
+      frameUnits: pattern.frameUnits,
+      pattern,
+      patternId: `w00${index + 1}`,
+      questionId: `w00${index + 1}`,
+      units: pattern.units,
+    })),
+    roomId: asRoomId("ROOM1"),
+    scoreMax: 100,
+    scoring: createPrototypeCompatibleScoringPolicy(),
+    windows: WINDOWS,
+    ...overrides,
+  };
+}
+
+function setup(overrides: Partial<RoomEngineOptions> = {}) {
+  const engine = createRoomEngine(baseOptions(overrides));
+  const host = createGameClient({
+    role: "host",
+    transport: engine.connect("host"),
+  });
+  return { engine, host };
+}
+
+function participant(
+  engine: ReturnType<typeof createRoomEngine>,
+  name: string
+) {
+  return createGameClient({
+    role: "participant",
+    transport: engine.connect(name),
+  });
+}
+
+async function joined(
+  engine: ReturnType<typeof createRoomEngine>,
+  name: string
+) {
+  const client = participant(engine, name);
+  const result = await client.actions.joinRoom("ROOM1");
+  expect(result).toEqual({ ok: true });
+  return client;
+}
+
+describe("開始条件と役割", () => {
+  it("参加者0人・未ready・音声未準備の順で拒否し、状態を変えない", async () => {
+    const { engine, host } = setup();
+    await host.actions.createRoom();
+
+    const noPlayers = await host.actions.startBattle();
+    expect(noPlayers).toEqual({ error: "NOT_ENOUGH_PLAYERS", ok: false });
+
+    const guest = await joined(engine, "p1");
+    const notReady = await host.actions.startBattle();
+    expect(notReady).toEqual({ error: "NOT_READY", ok: false });
+
+    await guest.actions.ready();
+    const audio = await host.actions.startBattle();
+    expect(audio).toEqual({ error: "AUDIO_UNAVAILABLE", ok: false });
+
+    expect(host.getSnapshot().phase).toBe("lobby");
+    expect(host.getSnapshot().boss.hp).toBe(1000);
+    expect(host.getSnapshot().round).toBeNull();
+
+    // 音声を有効にすれば開始できる
+    expect(await host.actions.enableHostAudio()).toEqual({ ok: true });
+    expect(await host.actions.startBattle()).toEqual({ ok: true });
+    expect(await host.actions.startBattle()).toEqual({
+      error: "INVALID_PHASE",
+      ok: false,
+    });
+  });
+
+  it("参加者の開始は NOT_HOST", async () => {
+    const { engine, host } = setup();
+    await host.actions.createRoom();
+    const guest = await joined(engine, "p1");
+
+    expect(await guest.actions.startBattle()).toEqual({
+      error: "NOT_HOST",
+      ok: false,
+    });
+  });
+
+  it("11人目の接続は ROOM_FULL", async () => {
+    const { engine, host } = setup();
+    await host.actions.createRoom();
+    await Promise.all(
+      Array.from({ length: 10 }, (_, index) => joined(engine, `p${index + 1}`))
+    );
+    const extra = participant(engine, "p11");
+    expect(await extra.actions.joinRoom("ROOM1")).toEqual({
+      error: "ROOM_FULL",
+      ok: false,
+    });
+  });
+});
+
+describe("2人の提出とダメージ", () => {
+  it("得点が分離され、T12の式どおりのダメージになる", async () => {
+    const { engine, host } = setup();
+    await host.actions.createRoom();
+    const a = await joined(engine, "a");
+    const b = await joined(engine, "b");
+    await a.actions.ready();
+    await b.actions.ready();
+    await host.actions.enableHostAudio();
+    await host.actions.startBattle();
+
+    const { round } = a.getSnapshot();
+    if (!round) {
+      throw new Error("round がありません");
+    }
+    expect(await a.submitAttempt(exactPlayed(PATTERNS[0] as Pattern))).toEqual({
+      ok: true,
+    });
+    expect(await b.submitAttempt([])).toEqual({ ok: true });
+
+    const view = host.getSnapshot();
+    expect(view.boss.hp).toBe(950);
+    expect(view.players.map((player) => player.score)).toEqual([100, 0]);
+  });
+
+  it("他人の playerId での提出は FORBIDDEN", async () => {
+    const { engine, host } = setup();
+    await host.actions.createRoom();
+    const a = await joined(engine, "a");
+    const b = await joined(engine, "b");
+    await a.actions.ready();
+    await b.actions.ready();
+    await host.actions.enableHostAudio();
+    await host.actions.startBattle();
+
+    const aId = a.getSnapshot().selfPlayerId;
+    if (!aId) {
+      throw new Error("playerId がありません");
+    }
+    const bTransport = engine.connect("b-raw");
+    const result = await new Promise((resolve) => {
+      const stop = bTransport.subscribe((message) => {
+        if (message.type !== "action_result") {
+          return;
+        }
+        if (message.requestId === 1) {
+          bTransport.send({
+            attemptId: "spoof",
+            epoch: 1,
+            played: exactPlayed(PATTERNS[0] as Pattern),
+            playerId: aId,
+            requestId: 99,
+            roundId: a.getSnapshot().roundId as never,
+            type: "submit_attempt",
+          });
+        }
+        if (message.requestId === 99) {
+          stop();
+          resolve(message.result);
+        }
+      });
+      bTransport.send({
+        requestId: 1,
+        roomCode: "ROOM1",
+        type: "join_room",
+      });
+    });
+
+    expect(result).toEqual({ error: "FORBIDDEN", ok: false });
+  });
+});
+
+describe("開始後の参加とスナップショット", () => {
+  it("10人の snapshot が同じHP・roundIdで、revision が単調増加する", async () => {
+    const { engine, host } = setup();
+    await host.actions.createRoom();
+    const players: Awaited<ReturnType<typeof joined>>[] = await Promise.all(
+      Array.from({ length: 10 }, (_, index) => joined(engine, `p${index + 1}`))
+    );
+    await Promise.all(players.map((client) => client.actions.ready()));
+    await host.actions.enableHostAudio();
+
+    const revisions: number[] = [];
+    const stop = host.subscribe((view) => revisions.push(view.revision));
+    await host.actions.startBattle();
+
+    const views = [
+      host.getSnapshot(),
+      ...players.map((client) => client.getSnapshot()),
+    ];
+    const hpValues = new Set(views.map((view) => view.boss.hp));
+    const roundIds = new Set(views.map((view) => view.roundId));
+    expect(hpValues.size).toBe(1);
+    expect([...roundIds]).toHaveLength(1);
+    expect(revisions).toEqual(
+      [...revisions].sort((left, right) => left - right)
+    );
+    stop();
+  });
+
+  it("開始後に ready した3人目は当問に入らず、次問から加わる", async () => {
+    const { engine, host } = setup();
+    await host.actions.createRoom();
+    const a = await joined(engine, "a");
+    const b = await joined(engine, "b");
+    await a.actions.ready();
+    await b.actions.ready();
+    await host.actions.enableHostAudio();
+    await host.actions.startBattle();
+
+    const c = await joined(engine, "c");
+    await c.actions.ready();
+    expect(c.getSnapshot().players[0]?.pendingNextRound).toBe(true);
+    expect(c.getSnapshot().players[0]?.includedInRound).toBe(false);
+
+    await a.submitAttempt(exactPlayed(PATTERNS[0] as Pattern));
+    await b.submitAttempt(exactPlayed(PATTERNS[0] as Pattern));
+
+    const view = c.getSnapshot();
+    expect(view.phase).toBe("perform");
+    expect(view.players[0]?.includedInRound).toBe(true);
+    expect(view.players[0]?.pendingNextRound).toBe(false);
+    expect(view.round?.assignment?.playerId).toBe(c.getSnapshot().selfPlayerId);
+  });
+
+  it("購読解除・dispose 後はイベントが届かない", async () => {
+    const { engine, host } = setup();
+    await host.actions.createRoom();
+    const a = await joined(engine, "a");
+    await a.actions.ready();
+    await host.actions.enableHostAudio();
+    await host.actions.startBattle();
+
+    const events: string[] = [];
+    const stop = a.subscribeEffects((event) => events.push(event.type));
+    stop();
+    await a.submitAttempt([]);
+    expect(events).toEqual([]);
+
+    a.dispose();
+    expect(await a.actions.ready()).toEqual({ error: "DISPOSED", ok: false });
+    expect(await a.submitAttempt([])).toEqual({ error: "DISPOSED", ok: false });
+  });
+});
