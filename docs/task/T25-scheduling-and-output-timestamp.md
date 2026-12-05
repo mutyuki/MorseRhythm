@@ -3,7 +3,7 @@ id: T25
 title: "L-10: 将来時刻予約・commit・音声出力時刻対応を実装する"
 status: 未着手
 depends_on: T17, T24
-issue: ""
+issue: "#57 https://github.com/mutyuki/MorseRhythm/issues/57"
 assignee: ""
 ---
 ## 内容
