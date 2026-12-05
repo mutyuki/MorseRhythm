@@ -69,7 +69,7 @@ describe("HTTP 入口", () => {
     expect((await app.request("/healthz")).status).toBe(200);
   });
 
-  it("パストラバーサルと未知パスは404で、リポジトリのファイルを配信しない", async () => {
+  it("パストラバーサルと拡張子付き未知パスは404で、リポジトリのファイルを配信しない", async () => {
     const dir = makeWebDist();
     const app = appWith(dir);
 
@@ -78,18 +78,52 @@ describe("HTTP 入口", () => {
       "/%2e%2e%2fpackage.json",
       "/assets/../../package.json",
       "/missing.txt",
+      "/assets/missing.js",
     ];
-    const responses = await Promise.all(
-      paths.map(async (path) => ({
-        body: await (await app.request(path)).text(),
-        path,
-        status: (await app.request(path)).status,
-      }))
-    );
-    for (const { body, path, status } of responses) {
-      expect(status, path).toBe(404);
+    for (const path of paths) {
+      // biome-ignore lint/performance/noAwaitInLoops: 各パスを順に検証する
+      const response = await app.request(path, {
+        headers: { accept: "text/html" },
+      });
+      expect(response.status, path).toBe(404);
+      const body = await response.text();
       expect(body, path).not.toContain("morse-rhythm");
     }
+  });
+
+  it("拡張子なしGETでAcceptがHTMLのときだけindex.htmlを返す", async () => {
+    const dir = makeWebDist();
+    const app = appWith(dir);
+
+    for (const path of ["/admin", "/join/ABC123", "/unknown-path"]) {
+      // biome-ignore lint/performance/noAwaitInLoops: 各パスを順に検証する
+      const response = await app.request(path, {
+        headers: { accept: "text/html" },
+      });
+      expect(response.status, path).toBe(200);
+      expect(await response.text(), path).toContain("debug ui");
+    }
+
+    const json = await app.request("/admin", {
+      headers: { accept: "application/json" },
+    });
+    expect(json.status).toBe(404);
+    expect(await json.text()).not.toContain("debug ui");
+  });
+
+  it("SPAフォールバックは/healthz・/dist無しに影響しない", async () => {
+    const dir = makeWebDist();
+    const app = appWith(dir);
+    expect(
+      (await app.request("/healthz", { headers: { accept: "text/html" } }))
+        .status
+    ).toBe(200);
+
+    const empty = appWith("/nonexistent-dir");
+    expect(
+      (await empty.request("/admin", { headers: { accept: "text/html" } }))
+        .status
+    ).toBe(404);
   });
 
   it("ハンドラー内の例外はJSONの500で、内部情報を出さない", async () => {
