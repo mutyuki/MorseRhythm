@@ -288,6 +288,7 @@ export function createWebSocketTransport(
         protocol = {
           ...envelope(),
           requestId: message.requestId,
+          displayName: message.displayName ?? "参加者",
           roomCode: message.roomCode,
           type: "join_room",
         };

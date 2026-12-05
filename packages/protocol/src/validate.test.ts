@@ -78,7 +78,12 @@ const FIXTURES = {
     roomId: "ROOM1",
     type: "joined",
   },
-  join_room: { ...ENVELOPE, roomCode: "ROOM1", type: "join_room" },
+  join_room: {
+    ...ENVELOPE,
+    displayName: "あおい",
+    roomCode: "ROOM1",
+    type: "join_room",
+  },
   leave_room: { ...ENVELOPE, type: "leave_room" },
   ready: { ...ENVELOPE, type: "ready" },
   room_snapshot: { ...ENVELOPE, snapshot: { hp: 1000 }, type: "room_snapshot" },
@@ -305,5 +310,60 @@ describe("プロトコルメッセージの検証", () => {
     const first = validateMessage(FIXTURES.create_room);
     const second = validateMessage(FIXTURES.create_room);
     expect(first.ok && second.ok).toBe(true);
+  });
+});
+
+describe("displayNameの正規化と検証", () => {
+  const base = { ...ENVELOPE, roomCode: "ROOM1", type: "join_room" };
+
+  it("NFKC・trimして1〜12コードポイントを受理する", () => {
+    const full = validateMessage({ ...base, displayName: "  ＡＯＩ  " });
+    expect(full.ok).toBe(true);
+    if (full.ok && full.value.type === "join_room") {
+      expect(full.value.displayName).toBe("AOI");
+    }
+
+    expect(validateMessage({ ...base, displayName: "あ" }).ok).toBe(true);
+    expect(validateMessage({ ...base, displayName: "あ".repeat(12) }).ok).toBe(
+      true
+    );
+    expect(validateMessage({ ...base, displayName: "あ".repeat(13) })).toEqual({
+      errors: [{ code: "INVALID_NAME", path: "displayName" }],
+      ok: false,
+    });
+  });
+
+  it("サロゲートペアはコードポイント数で判定する", () => {
+    expect(validateMessage({ ...base, displayName: "🎉".repeat(12) }).ok).toBe(
+      true
+    );
+    expect(validateMessage({ ...base, displayName: "🎉".repeat(13) }).ok).toBe(
+      false
+    );
+  });
+
+  it("空・空白のみ・制御文字・双方向制御文字を拒否する", () => {
+    for (const displayName of [
+      "",
+      "   ",
+      "あ\nい",
+      "あ\tい",
+      "あ\u0007い",
+      "あ\u202Eい",
+      "あ\u2066い",
+    ]) {
+      const result = validateMessage({ ...base, displayName });
+      expect(result.ok, displayName).toBe(false);
+      if (!result.ok) {
+        expect(result.errors[0]?.code).toBe("INVALID_NAME");
+      }
+    }
+  });
+
+  it("displayName欠落はINVALID_NAME", () => {
+    expect(validateMessage(base)).toEqual({
+      errors: [{ code: "INVALID_NAME", path: "displayName" }],
+      ok: false,
+    });
   });
 });

@@ -120,6 +120,31 @@ function readInteger(
   return raw;
 }
 
+const DISPLAY_NAME_MAX = 12;
+
+/** NFKC→trim→1〜12コードポイント。制御・双方向制御文字を拒否する。 */
+export function normalizeDisplayName(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const normalized = value.normalize("NFKC").trim();
+  const codePoints = [...normalized];
+  for (const char of codePoints) {
+    const codePoint = char.codePointAt(0) ?? 0;
+    const isControl = codePoint <= 0x1f || codePoint === 0x7f;
+    const isBidi =
+      (codePoint >= 0x20_2a && codePoint <= 0x20_2e) ||
+      (codePoint >= 0x20_66 && codePoint <= 0x20_69);
+    if (isControl || isBidi) {
+      return null;
+    }
+  }
+  if (codePoints.length < 1 || codePoints.length > DISPLAY_NAME_MAX) {
+    return null;
+  }
+  return normalized;
+}
+
 function readEnvelope(
   value: Record<string, unknown>,
   errors: ProtocolError[]
@@ -459,7 +484,13 @@ function validateBody(
       return { ...baseOf(type, envelope) };
     case "join_room": {
       const roomCode = readString(raw, "roomCode", errors);
-      return roomCode ? { ...baseOf(type, envelope), roomCode } : null;
+      const displayName = normalizeDisplayName(raw.displayName);
+      if (displayName === null) {
+        errors.push({ code: "INVALID_NAME", path: "displayName" });
+      }
+      return roomCode && displayName
+        ? { ...baseOf(type, envelope), displayName, roomCode }
+        : null;
     }
     case "clock_probe": {
       const clientMonoMs = readFinite(raw, "clientMonoMs", "", errors);

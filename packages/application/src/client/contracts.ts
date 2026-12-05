@@ -89,7 +89,10 @@ export interface GameActions {
   readonly cancelInput: (input: InputSignal) => void;
   readonly createRoom: () => Promise<ActionResult>;
   readonly enableHostAudio: () => Promise<ActionResult>;
-  readonly joinRoom: (roomCode: string) => Promise<ActionResult>;
+  readonly joinRoom: (
+    roomCode: string,
+    displayName?: string
+  ) => Promise<ActionResult>;
   readonly leaveRoom: () => Promise<ActionResult>;
   readonly press: (input: InputSignal) => void;
   readonly ready: () => Promise<ActionResult>;
@@ -177,6 +180,8 @@ export type SubmissionState = (typeof SUBMISSION_STATES)[number];
 /** 参加者の読み取りモデル。 */
 export interface PlayerView {
   readonly connection: ConnectionState;
+  /** 表示名。未設定はnull（同名は許可する）。 */
+  readonly displayName: string | null;
   readonly eligibleFromRound: number | null;
   readonly includedInRound: boolean;
   readonly pendingNextRound: boolean;

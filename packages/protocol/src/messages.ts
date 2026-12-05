@@ -37,6 +37,7 @@ export interface CreateRoomMessage extends MessageEnvelope {
 }
 
 export interface JoinRoomMessage extends MessageEnvelope {
+  readonly displayName: string;
   readonly roomCode: string;
   readonly type: "join_room";
 }
