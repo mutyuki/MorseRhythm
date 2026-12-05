@@ -62,6 +62,7 @@ export interface RoomRegistry {
   /** チケットを消費し、対応する資格を返す。期限切れ・使用済みは null。 */
   readonly redeemTicket: (ticket: string) => TicketRecord | null;
   readonly takeFinishRequests: () => readonly FinishRequest[];
+  readonly ticketCount: () => number;
 }
 
 function randomCode(): string {
@@ -126,6 +127,15 @@ export function createRoomRegistry(
   const tickets = new Map<string, TicketRecord>();
   const finishRequests: FinishRequest[] = [];
 
+  const pruneExpired = () => {
+    const at = now();
+    for (const [ticket, record] of tickets) {
+      if (record.expiresAtMs <= at) {
+        tickets.delete(ticket);
+      }
+    }
+  };
+
   const issue = (
     record: Omit<TicketRecord, "expiresAtMs">
   ): {
@@ -144,6 +154,7 @@ export function createRoomRegistry(
 
   return {
     createRoom: () => {
+      pruneExpired();
       const code = randomCode();
       const roomId = asRoomId(code);
       const room: RoomHandle = { code, engine: createEngine(roomId), roomId };
@@ -156,6 +167,7 @@ export function createRoomRegistry(
       };
     },
     createJoinTicket: () => {
+      pruneExpired();
       const issued = issue({ role: "participant", roomId: null });
       return {
         expiresAtMs: issued.expiresAtMs,
@@ -188,5 +200,6 @@ export function createRoomRegistry(
     },
     takeFinishRequests: () => finishRequests.splice(0, finishRequests.length),
     now,
+    ticketCount: () => tickets.size,
   };
 }

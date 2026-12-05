@@ -12,3 +12,6 @@ README.prototype.local.md
 *.log
 *.tsbuildinfo
 .vitest/
+.local-tls/
+*.pem
+*.key
