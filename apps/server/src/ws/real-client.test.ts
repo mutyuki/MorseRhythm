@@ -39,9 +39,19 @@ beforeAll(async () => {
     throw new Error("port");
   }
   origin = `http://127.0.0.1:${address.port}`;
+  tick = setInterval(() => {
+    for (const room of registry.listRooms()) {
+      room.engine.advance(Date.now());
+    }
+  }, 50);
 });
 
-afterAll(() => server.close());
+let tick: ReturnType<typeof setInterval>;
+
+afterAll(() => {
+  clearInterval(tick);
+  server.close();
+});
 
 async function waitFor(
   predicate: () => boolean,
@@ -88,6 +98,7 @@ describe("実通信GameClient", () => {
       host.view().phase
     );
 
+    await waitFor(() => participant.view().phase === "perform", 12_000);
     const { round } = participant.view();
     if (!round) {
       throw new Error("round");

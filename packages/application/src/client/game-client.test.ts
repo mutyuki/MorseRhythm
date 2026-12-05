@@ -282,3 +282,61 @@ describe("開始後の参加とスナップショット", () => {
     expect(await a.submitAttempt([])).toEqual({ error: "DISPOSED", ok: false });
   });
 });
+
+describe("UI用の公開契約", () => {
+  it("avatarShapeを保持し、totalScoreを対象ラウンド分だけ積み、勝敗を返す", async () => {
+    const { engine, host } = setup({ maxHp: 100, maxRounds: 1 });
+    await host.actions.createRoom();
+    const player = participant(engine, "a");
+    const { ok } = await player.actions.joinRoom("ROOM1", "あおい", "triangle");
+    expect(ok).toBe(true);
+    await player.actions.ready();
+    await host.actions.enableHostAudio();
+    await host.actions.startBattle();
+
+    const { avatarShape } = player.getSnapshot().players[0] ?? {};
+    expect(avatarShape).toBe("triangle");
+    const { example } = player.getSnapshot().round ?? {};
+    if (!example) {
+      throw new Error("example");
+    }
+    const unit = 60_000 / 120 / 4;
+    const played = example.notes.map((note) => ({
+      durationMs: note.durationUnits * unit,
+      startMs: note.startUnits * unit,
+    }));
+    expect((await player.actions.submitAttempt(played)).ok).toBe(true);
+
+    expect(player.getSnapshot().players[0]?.totalScore).toBe(100);
+    expect(host.getSnapshot().outcome).toBe("won");
+    const resolved = host.getSnapshot().round;
+    expect(resolved?.completedRounds).toBe(1);
+  });
+
+  it("入力が増えた提出だけnote_judgedを1件配信する", async () => {
+    const { engine, host } = setup();
+    await host.actions.createRoom();
+    const player = await joined(engine, "あおい");
+    await player.actions.ready();
+    await host.actions.enableHostAudio();
+    await host.actions.startBattle();
+    const events: string[] = [];
+    player.subscribeEffects((event) => {
+      if (event.type === "note_judged") {
+        events.push(event.type);
+      }
+    });
+    const { example } = player.getSnapshot().round ?? {};
+    if (!example) {
+      throw new Error("example");
+    }
+    const unit = 60_000 / 120 / 4;
+    const first = example.notes.slice(0, 1).map((note) => ({
+      durationMs: note.durationUnits * unit,
+      startMs: note.startUnits * unit,
+    }));
+    await player.actions.submitAttempt(first);
+    await player.actions.submitAttempt(first);
+    expect(events).toHaveLength(1);
+  });
+});

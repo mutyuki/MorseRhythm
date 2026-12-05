@@ -9,6 +9,8 @@ export const PROTOCOL_ERROR_CODES = [
   "TOO_MANY_INPUTS",
   "UNKNOWN_MESSAGE_TYPE",
   "INVALID_NAME",
+  "INVALID_AVATAR",
+  "ROOM_NOT_FOUND",
 ] as const;
 
 export type ProtocolErrorCode = (typeof PROTOCOL_ERROR_CODES)[number];

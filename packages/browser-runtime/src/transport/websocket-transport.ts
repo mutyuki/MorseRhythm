@@ -201,6 +201,7 @@ export function createWebSocketTransport(
       }
 
       if (
+        parsed.type === "note_judged" ||
         parsed.type === "round_resolved" ||
         parsed.type === "round_prepared" ||
         parsed.type === "round_scheduled" ||
@@ -287,6 +288,7 @@ export function createWebSocketTransport(
       case "join_room":
         protocol = {
           ...envelope(),
+          avatarShape: message.avatarShape ?? "square",
           requestId: message.requestId,
           displayName: message.displayName ?? "参加者",
           roomCode: message.roomCode,
