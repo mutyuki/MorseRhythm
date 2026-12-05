@@ -7,6 +7,8 @@
     type DebugBattleStatus,
     createDebugBattle,
   } from "./bootstrap/debug-battle.js";
+  import { connectRealClient } from "./bootstrap/real-client.js";
+  import { serverOrigin } from "./bootstrap/server-config.js";
   import {
     type DebugConfigInfo,
     type DebugSelectionInfo,
@@ -32,8 +34,13 @@
   const selection: DebugSelectionInfo = debug.selection;
 
   // 実GameClient（インメモリ）へ接続した模擬対戦（L-06）
-  const battle = createDebugBattle();
-  battle.addParticipant();
+  const mockBattle = createDebugBattle();
+  mockBattle.addParticipant();
+  let battle = mockBattle;
+  let deviceRole: "host" | "participant" = $state("host");
+  let deviceCode = $state("");
+  let deviceStatus = $state<"idle" | "connecting" | "error">("idle");
+  let deviceStop: (() => void) | null = null;
 
   let mode: Mode = $state("mock");
   let hostView: GameView = $state(battle.status().host);
@@ -54,8 +61,33 @@
 
   const MODE_DESCRIPTIONS: Record<Mode, string> = {
     mock: "1つの画面で複数人を模擬します（実通信は未使用）。",
-    device: "実端末モードは L-08 で実装します（未接続）。",
+    device: "実サーバーへ接続します。ホストは部屋コードを作成し、参加者はそのコードで入ります。",
   };
+
+  async function setMode(next: Mode) {
+    mode = next;
+    if (next === "mock") {
+      deviceStop?.();
+      deviceStop = null;
+      battle = mockBattle;
+      refresh();
+      return;
+    }
+    deviceStatus = "connecting";
+    try {
+      const bundle = await connectRealClient({
+        origin: serverOrigin,
+        role: deviceRole,
+        ...(deviceRole === "participant" ? { roomCode: deviceCode.trim() } : {}),
+      });
+      deviceStop = bundle.controller.subscribe(refresh);
+      battle = bundle.controller;
+      deviceStatus = "idle";
+      refresh();
+    } catch {
+      deviceStatus = "error";
+    }
+  }
 
   function refresh() {
     battleStatus = battle.status();
@@ -178,15 +210,29 @@
   <fieldset class="mode">
     <legend>モード</legend>
     <label>
-      <input bind:group={mode} type="radio" value="mock" />
+      <input checked={mode === "mock"} onchange={() => setMode("mock")} type="radio" value="mock" />
       模擬モード
     </label>
     <label>
-      <input bind:group={mode} type="radio" value="device" />
+      <input checked={mode === "device"} onchange={() => setMode("device")} type="radio" value="device" />
       実端末モード
     </label>
   </fieldset>
   <p class="mode-description">{MODE_DESCRIPTIONS[mode]}</p>
+
+  {#if mode === "device"}
+    <div class="actions">
+      <label><input bind:group={deviceRole} type="radio" value="host" /> ホスト</label>
+      <label><input bind:group={deviceRole} type="radio" value="participant" /> 参加者</label>
+      {#if deviceRole === "participant"}
+        <label>部屋コード <input bind:value={deviceCode} maxlength="6" size="8" /></label>
+      {/if}
+      <button disabled={deviceStatus === "connecting"} onclick={() => setMode("device")} type="button">
+        {deviceStatus === "connecting" ? "接続中…" : "実通信で接続"}
+      </button>
+      {#if deviceStatus === "error"}<span class="start-reason">接続失敗（CONNECTION_FAILED）</span>{/if}
+    </div>
+  {/if}
 </header>
 
 <main>

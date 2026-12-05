@@ -91,19 +91,19 @@ export const IMPLEMENTATION_STAGES: readonly ImplementationStage[] =
       id: "L-07",
       label: "実入力とホスト音声",
       summary: "ブラウザー入力、お手本、伴奏の予約再生",
-      state: "未着手",
+      state: "実装中",
     },
     {
       id: "L-08",
       label: "実通信",
       summary: "部屋サーバー、WebSocket、実行時検証",
-      state: "未着手",
+      state: "実装中",
     },
     {
       id: "L-09",
       label: "切断と提出の回復",
       summary: "切断除外、再送、復帰と途中参加",
-      state: "未着手",
+      state: "実装中",
     },
     {
       id: "L-10",

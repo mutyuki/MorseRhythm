@@ -95,6 +95,10 @@ export interface GameActions {
   readonly ready: () => Promise<ActionResult>;
   readonly release: (input: InputSignal) => void;
   readonly startBattle: () => Promise<ActionResult>;
+  /** 入力窓内で記録した演奏をサーバー採点へ提出する。 */
+  readonly submitAttempt: (
+    played: readonly { readonly durationMs: number; readonly startMs: number }[]
+  ) => Promise<ActionResult>;
 }
 
 /** GameActionsの操作名。操作可否の表と対応させる。 */

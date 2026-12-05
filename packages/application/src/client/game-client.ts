@@ -39,6 +39,7 @@ function initialView(role: PlayerRole): GameView {
       ready: false,
       release: false,
       startBattle: false,
+      submitAttempt: false,
     },
     battleId: null,
     boss: { bossId: "boss", hp: 0, lastDamage: null, maxHp: 0 },
@@ -147,7 +148,14 @@ export function createGameClient(
     acknowledgeResult: () =>
       request({ requestId: nextRequestId(), type: "acknowledge_result" }),
     cancelInput: () => {
-      // T17 で入力を接続する。
+      if (!view.input.isHeld) {
+        return;
+      }
+      view = {
+        ...view,
+        input: { ...view.input, isHeld: false },
+      };
+      notify();
     },
     createRoom: () => {
       const denied = hostOnly();
@@ -169,17 +177,58 @@ export function createGameClient(
     leaveRoom: () =>
       request({ requestId: nextRequestId(), type: "leave_room" }),
     press: () => {
-      // T17 で入力を接続する。
+      if (!view.availability.press || view.input.isHeld) {
+        return;
+      }
+      view = {
+        ...view,
+        input: {
+          isAccepted: view.phase === "perform",
+          isHeld: true,
+          recordedNoteCount: view.input.recordedNoteCount,
+        },
+      };
+      notify();
     },
     ready: () => request({ requestId: nextRequestId(), type: "ready" }),
     release: () => {
-      // T17 で入力を接続する。
+      if (!view.input.isHeld) {
+        return;
+      }
+      view = {
+        ...view,
+        input: {
+          isAccepted: view.phase === "perform",
+          isHeld: false,
+          recordedNoteCount: view.input.recordedNoteCount + 1,
+        },
+      };
+      notify();
     },
     startBattle: () => {
       const denied = hostOnly();
       return (
         denied ?? request({ requestId: nextRequestId(), type: "start_battle" })
       );
+    },
+    submitAttempt: (played) => {
+      if (disposed) {
+        return Promise.resolve({ error: "DISPOSED", ok: false });
+      }
+      const { epoch, roundId, selfPlayerId } = view;
+      if (roundId === null || selfPlayerId === null) {
+        return Promise.resolve({ error: "CONFIG_INCOMPLETE", ok: false });
+      }
+      attemptCount += 1;
+      return request({
+        attemptId: `attempt-${selfPlayerId}-${roundId}-${attemptCount}`,
+        epoch,
+        played,
+        playerId: selfPlayerId,
+        requestId: nextRequestId(),
+        roundId,
+        type: "submit_attempt",
+      });
     },
   };
 

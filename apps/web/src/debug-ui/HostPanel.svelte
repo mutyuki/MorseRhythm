@@ -47,7 +47,7 @@
     <span class="test-badge">模擬モード</span>
   </h2>
   <p class="panel-status">
-    部屋コード: {view.roomId ?? "未作成"}
+    部屋コード: {view.roomCode ?? view.roomId ?? "未作成"}
   </p>
   <p class="hint">
     接続先: {serverOrigin || "未設定（VITE_SERVER_ORIGIN）"}

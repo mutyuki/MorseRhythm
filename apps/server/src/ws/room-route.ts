@@ -187,7 +187,9 @@ export function createRoomService(registry: RoomRegistry): RoomService {
         sendTo(socket, connection.sessionId, {
           snapshot: {
             ...gameView,
-            battleId: battleIdOf(state.room.roomId),
+            ...(gameView.battleId === null || gameView.battleId === undefined
+              ? {}
+              : { battleId: battleIdOf(state.room.roomId) }),
           },
           type: "room_snapshot",
         });
@@ -211,7 +213,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           if (!state.scheduled && timing.phaseStartsAtServerMonoMs) {
             state.scheduled = createScheduleBroadcaster({
               epoch: EPOCH,
-              marginMs: 0,
+              marginMs: -1000,
               nowMs: registry.now,
               startsAtServerMonoMs: timing.phaseStartsAtServerMonoMs,
             });

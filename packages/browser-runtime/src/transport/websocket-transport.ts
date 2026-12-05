@@ -182,9 +182,18 @@ export function createWebSocketTransport(
         return;
       }
 
-      if (parsed.type === "round_resolved") {
+      if (
+        parsed.type === "round_resolved" ||
+        parsed.type === "round_prepared" ||
+        parsed.type === "round_scheduled" ||
+        parsed.type === "schedule_committed" ||
+        parsed.type === "audio_plan_ready" ||
+        parsed.type === "battle_ended" ||
+        parsed.type === "clock_reply" ||
+        parsed.type === "joined"
+      ) {
         emit({
-          event: { type: "round_resolved", ...parsed },
+          event: { type: parsed.type, ...parsed },
           type: "event",
         });
       }
@@ -260,6 +269,7 @@ export function createWebSocketTransport(
       case "join_room":
         protocol = {
           ...envelope(),
+          requestId: message.requestId,
           roomCode: message.roomCode,
           type: "join_room",
         };
