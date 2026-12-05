@@ -6,10 +6,12 @@ import type {
 } from "@morse/application";
 import {
   asRoomId,
+  createAccompanimentPlan,
   createGameClient,
   createPrototypeCompatibleScoringPolicy,
   createRoomEngine,
 } from "@morse/application";
+import { createAudioOutput } from "@morse/browser-runtime";
 import type { Pattern } from "@morse/content";
 import {
   createPattern,
@@ -35,7 +37,9 @@ export interface DebugParticipant {
 
 export interface DebugBattleStatus {
   readonly audioEnabled: boolean;
+  readonly audioFault: string | null;
   readonly host: GameView;
+  readonly inputStartClientMs: number | null;
   readonly participants: readonly {
     readonly joined: boolean;
     readonly name: string;
@@ -94,6 +98,7 @@ export interface DebugBattleController {
   readonly createRoom: () => Promise<ActionResult>;
   readonly dispose: () => void;
   readonly enableAudio: () => Promise<ActionResult>;
+  readonly inputStartClientMs: () => number | null;
   readonly joinAll: () => Promise<void>;
   readonly joinParticipant: (index: number) => Promise<ActionResult>;
   readonly participants: readonly DebugParticipant[];
@@ -108,6 +113,10 @@ export interface DebugBattleController {
   readonly submitAllPerfect: () => Promise<void>;
   readonly submitEmpty: (index: number) => Promise<ActionResult>;
   readonly submitPerfect: (index: number) => Promise<ActionResult>;
+  readonly submitReal: (
+    index: number,
+    played: readonly { readonly durationMs: number; readonly startMs: number }[]
+  ) => Promise<ActionResult>;
   readonly subscribe: (listener: () => void) => () => void;
 }
 
@@ -115,8 +124,9 @@ export interface DebugBattleController {
 export function createDebugBattle(): DebugBattleController {
   const questions = buildQuestions();
   const roomId = asRoomId(DEBUG_ROOM_CODE);
+  let audioReady = false;
   const engine: RoomEngine = createRoomEngine({
-    audio: createAudioReadinessStub(true),
+    audio: createAudioReadinessStub(false) && { isReady: () => audioReady },
     bpm: DEFAULT_BATTLE_CONFIG.bpm,
     epoch: 1,
     maxHp:
@@ -140,6 +150,45 @@ export function createDebugBattle(): DebugBattleController {
     },
   });
 
+  let audioFault: string | null = null;
+  const audio = createAudioOutput({
+    onFault: (fault: { readonly code: string }) => {
+      audioFault = fault.code;
+    },
+  });
+  let scheduledRoundId: string | null = null;
+  let inputStart: number | null = null;
+
+  const unitMs = 60_000 / DEFAULT_BATTLE_CONFIG.bpm / 4;
+
+  const scheduleRound = (view: GameView) => {
+    const { round } = view;
+    if (!round || view.phase !== "example" || !round.example) {
+      return;
+    }
+    const roundKey = view.roundId;
+    if (roundKey === scheduledRoundId) {
+      return;
+    }
+    const { example } = round;
+    const lastEnd = example.notes.reduce(
+      (end, note) => Math.max(end, note.startUnits + note.durationUnits),
+      example.frameUnits
+    );
+    const bars = Math.max(1, Math.ceil(lastEnd / 16));
+    const plan = createAccompanimentPlan({ bars, countInBeats: 4 });
+    const leadSeconds = 0.15;
+    const scheduled = audio.schedule(plan, {
+      bpm: DEFAULT_BATTLE_CONFIG.bpm,
+      startsAtAudioSeconds: audio.audioTimeSeconds() + leadSeconds,
+    });
+    if (scheduled.ok) {
+      scheduledRoundId = roundKey ?? null;
+      inputStart =
+        performance.now() + leadSeconds * 1000 + (4 + lastEnd) * unitMs;
+    }
+  };
+
   const host = createGameClient({
     role: "host",
     transport: createInMemoryTransport(engine, "host"),
@@ -149,6 +198,7 @@ export function createDebugBattle(): DebugBattleController {
   let audioEnabled = false;
 
   const notify = () => {
+    scheduleRound(host.getSnapshot());
     for (const listener of [...listeners]) {
       listener();
     }
@@ -184,6 +234,8 @@ export function createDebugBattle(): DebugBattleController {
 
   const status = (): DebugBattleStatus => ({
     audioEnabled,
+    audioFault,
+    inputStartClientMs: inputStart,
     host: host.getSnapshot(),
     participants: participants.map((participant) => {
       const view = participant.client.getSnapshot();
@@ -245,7 +297,7 @@ export function createDebugBattle(): DebugBattleController {
 
   const submitPlayed = (
     index: number,
-    played: ReturnType<typeof perfectPlayed>
+    played: readonly { readonly durationMs: number; readonly startMs: number }[]
   ): Promise<ActionResult> => {
     const participant = participants[index];
     if (!participant) {
@@ -281,6 +333,22 @@ export function createDebugBattle(): DebugBattleController {
     }
   };
 
+  const enableAudio = async (): Promise<ActionResult> => {
+    const readiness = await audio.prepare();
+    if (readiness === "suspended") {
+      notify();
+      return { error: "AUDIO_UNAVAILABLE", ok: false } as ActionResult;
+    }
+    // AudioContext の無い環境（自動テスト）は無音のまま進行する。
+    audioReady = true;
+    const result = await host.actions.enableHostAudio();
+    if (result.ok) {
+      audioEnabled = true;
+    }
+    notify();
+    return result;
+  };
+
   const runPerfectBattle = async (
     participantCount: number,
     rounds: number
@@ -299,11 +367,10 @@ export function createDebugBattle(): DebugBattleController {
     await readyAll();
     if (host.getSnapshot().battleId === null) {
       if (!audioEnabled) {
-        const audio = await host.actions.enableHostAudio();
-        if (!audio.ok) {
-          return audio;
+        const audioResult = await enableAudio();
+        if (!audioResult.ok) {
+          return audioResult;
         }
-        audioEnabled = true;
       }
       const started = await host.actions.startBattle();
       if (!started.ok) {
@@ -331,6 +398,7 @@ export function createDebugBattle(): DebugBattleController {
       for (const stop of stops) {
         stop();
       }
+      audio.dispose();
       host.dispose();
       for (const participant of participants) {
         participant.client.dispose();
@@ -338,14 +406,8 @@ export function createDebugBattle(): DebugBattleController {
       participants.length = 0;
       stops = [];
     },
-    enableAudio: async () => {
-      const result = await host.actions.enableHostAudio();
-      if (result.ok) {
-        audioEnabled = true;
-      }
-      notify();
-      return result;
-    },
+    enableAudio,
+    inputStartClientMs: () => inputStart,
     joinAll,
     joinParticipant,
     participants,
@@ -360,6 +422,7 @@ export function createDebugBattle(): DebugBattleController {
     status,
     submitAllPerfect,
     submitEmpty,
+    submitReal: (index, played) => submitPlayed(index, played),
     submitPerfect,
     subscribe: (listener) => {
       listeners.add(listener);

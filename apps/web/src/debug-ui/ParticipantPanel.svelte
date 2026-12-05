@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { GameView } from "@morse/application";
+  import { createInputAdapter } from "@morse/browser-runtime";
+  import type { InputEdge } from "@morse/browser-runtime";
 
   import type { DebugBattleStatus } from "../bootstrap/debug-battle.js";
   import RhythmBar from "./RhythmBar.svelte";
@@ -8,24 +10,48 @@
     view,
     status,
     selectedIndex,
+    inputHeld,
+    inputCount,
     onSelect,
     onJoin,
     onReady,
+    onInputEdge,
+    onSubmitReal,
     onSubmitPerfect,
     onSubmitEmpty,
   }: {
     view: GameView;
     status: DebugBattleStatus;
     selectedIndex: number;
+    inputHeld: boolean;
+    inputCount: number;
     onSelect: (index: number) => void;
     onJoin: () => void;
     onReady: () => void;
+    onInputEdge: (edge: InputEdge) => void;
+    onSubmitReal: () => void;
     onSubmitPerfect: () => void;
     onSubmitEmpty: () => void;
   } = $props();
 
   const self = () => view.players[0];
   const pending = () => self()?.pendingNextRound ?? false;
+
+  let pressButton: HTMLButtonElement | undefined = $state();
+
+  $effect(() => {
+    const button = pressButton;
+    if (!button) {
+      return;
+    }
+    const adapter = createInputAdapter({
+      button,
+      documentHost: document,
+      emit: (edge) => onInputEdge(edge),
+      windowHost: window,
+    });
+    return () => adapter.dispose();
+  });
 </script>
 
 <section aria-labelledby="participant-heading" class="panel-section">
@@ -69,6 +95,25 @@
 
   <RhythmBar example={view.round?.example ?? null} />
 
+  <div class="real-input">
+    <button
+      bind:this={pressButton}
+      class="press-area"
+      data-held={inputHeld}
+      disabled={view.round === null}
+      type="button"
+    >
+      <span class="press-label">押す</span>
+      <span class="press-state">{inputHeld ? "押下中" : "待機"}</span>
+    </button>
+    <p class="hint">
+      スペースキーでも入力できます（入力音は鳴りません）。記録: {inputCount} 音
+    </p>
+    <button disabled={view.round === null || inputCount === 0} onclick={onSubmitReal} type="button">
+      入力を送信
+    </button>
+  </div>
+
   <table>
     <caption>自分の割当（実クライアントの読み取り値）</caption>
     <tbody>
@@ -95,6 +140,6 @@
     </button>
   </div>
   <p class="hint">
-    押下入力・採点表示の実配線は L-07 以降。ここではテスト入力の提出だけを行います。
+    テスト入力は上のボタンから提出できます。実入力は押下開始と解放を別々に記録します。
   </p>
 </section>
