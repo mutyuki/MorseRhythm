@@ -7,5 +7,10 @@ export default defineConfig({
   server: {
     host: "127.0.0.1",
     port: 5173,
+    proxy: {
+      "/healthz": "http://127.0.0.1:3000",
+      "/tickets": "http://127.0.0.1:3000",
+      "/ws": { target: "ws://127.0.0.1:3000", ws: true },
+    },
   },
 });

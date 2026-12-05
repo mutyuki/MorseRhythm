@@ -51,6 +51,9 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
     devDependencies:
+      '@morse/browser-runtime':
+        specifier: workspace:*
+        version: link:../../packages/browser-runtime
       '@types/ws':
         specifier: 8.18.1
         version: 8.18.1
@@ -107,6 +110,9 @@ importers:
       '@morse/domain':
         specifier: workspace:*
         version: link:../domain
+      '@morse/protocol':
+        specifier: workspace:*
+        version: link:../protocol
     devDependencies:
       vitest:
         specifier: 'catalog:'

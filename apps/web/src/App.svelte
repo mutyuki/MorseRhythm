@@ -19,6 +19,7 @@
     IMPLEMENTATION_STATES,
   } from "./debug-ui/implementation-status.js";
   import ParticipantPanel from "./debug-ui/ParticipantPanel.svelte";
+  import RealRoomPanel from "./debug-ui/RealRoomPanel.svelte";
   import ScoringPanel from "./debug-ui/ScoringPanel.svelte";
   import { SCORING_SCENARIOS, type ScoringScenario } from "./debug-ui/test-inputs.js";
 
@@ -218,6 +219,7 @@
     status={battleStatus}
     view={participantView}
   />
+  <RealRoomPanel />
   <DiagnosticsPanel
     {config}
     {clockNowMs}

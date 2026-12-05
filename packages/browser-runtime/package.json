@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "@morse/application": "workspace:*",
-    "@morse/domain": "workspace:*"
+    "@morse/domain": "workspace:*",
+    "@morse/protocol": "workspace:*"
   },
   "devDependencies": {
     "vitest": "catalog:"
