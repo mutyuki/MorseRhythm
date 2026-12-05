@@ -81,15 +81,24 @@ export type {
   InMemoryGameClient,
 } from "./client/game-client.ts";
 export { createGameClient } from "./client/game-client.ts";
+export type {
+  AudioOutputPort,
+  AudioOutputReadiness,
+  AudioRuntimeFault,
+  AudioScheduleResult,
+} from "./ports/audio-output.ts";
 export type { AudioReadinessPort } from "./ports/audio-readiness.ts";
 export type { ClockPort, MonotonicMs } from "./ports/clock.ts";
 export { asMonotonicMs } from "./ports/clock.ts";
+export type { InputFeedbackPort } from "./ports/input-feedback.ts";
 export type { RandomPort } from "./ports/random.ts";
 export type {
   ClientMessage,
   ServerMessage,
   TransportPort,
 } from "./ports/transport.ts";
+export type { CreateAccompanimentPlanInput } from "./room/accompaniment-plan.ts";
+export { createAccompanimentPlan } from "./room/accompaniment-plan.ts";
 export type {
   AssignError,
   Assignment,
