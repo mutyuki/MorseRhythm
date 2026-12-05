@@ -3,7 +3,7 @@ id: T42
 title: "最大プレイ人数を 8 人へ変更し、既定値・検証・表示・負荷試験・文書を追随させる"
 status: 未着手
 depends_on: none
-issue: ""
+issue: "#79 https://github.com/mutyuki/MorseRhythm/issues/79"
 assignee: ""
 ---
 

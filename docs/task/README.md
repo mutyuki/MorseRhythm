@@ -45,4 +45,4 @@
 | [T39](T39-display-name-and-join-flow.md) | 参加者名（displayName）の契約・プロトコル・参加フローを作る | 完了 | [#72](https://github.com/mutyuki/MorseRhythm/issues/72) |
 | [T40](T40-production-host-screen-and-qr.md) | 本番ホスト画面（16:9・1画面）と QR 参加・遊べる配線を作る | 完了 | [#75](https://github.com/mutyuki/MorseRhythm/issues/75) |
 | [T41](T41-mobile-join-screen-and-local-play.md) | スマホ参加画面（名前だけで即参加）を作り本番相当の1戦を確認する | 完了 | [#77](https://github.com/mutyuki/MorseRhythm/issues/77) |
-| [T42](T42-max-players-8.md) | 最大プレイ人数を 8 人へ変更し、既定値・検証・表示・負荷試験・文書を追随させる | 未着手 | — |
+| [T42](T42-max-players-8.md) | 最大プレイ人数を 8 人へ変更し、既定値・検証・表示・負荷試験・文書を追随させる | 未着手 | [#79](https://github.com/mutyuki/MorseRhythm/issues/79) |
