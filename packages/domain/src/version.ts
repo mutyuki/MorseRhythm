@@ -9,3 +9,5 @@ export const domainVersion = Object.freeze({
   name: DOMAIN_PACKAGE_NAME,
   version: DOMAIN_VERSION,
 });
+
+const unusedForCiCheck = 1;
