@@ -11,7 +11,8 @@ export type BoundaryRule =
   | "dom-global"
   | "wall-clock"
   | "internal-import"
-  | "ui-domain-import";
+  | "ui-domain-import"
+  | "hono-outside-server";
 
 /** 判定対象のソースファイル。 */
 export interface SourceFile {
@@ -25,6 +26,8 @@ export interface BoundaryViolation {
   readonly path: string;
   readonly rule: BoundaryRule;
 }
+
+const HONO_MODULES = ["hono", "@hono/node-server"];
 
 const ENVIRONMENT_MODULES = new Set([
   "svelte",
@@ -98,6 +101,12 @@ function isInternalPackagePath(specifier: string): boolean {
   return INTERNAL_PACKAGE_PATH.test(specifier);
 }
 
+function isHonoModule(specifier: string): boolean {
+  return HONO_MODULES.some(
+    (name) => specifier === name || specifier.startsWith(`${name}/`)
+  );
+}
+
 function isDomainPackage(specifier: string): boolean {
   return (
     specifier === "@morse/domain" || specifier.startsWith("@morse/domain/")
@@ -109,6 +118,7 @@ function isDomainPackage(specifier: string): boolean {
  */
 interface LayerFlags {
   readonly isLogicLayer: boolean;
+  readonly isServerApp: boolean;
   readonly isWeb: boolean;
 }
 
@@ -120,6 +130,14 @@ function checkImports(
   const violations: BoundaryViolation[] = [];
 
   for (const specifier of collectSpecifiers(source)) {
+    if (!flags.isServerApp && isHonoModule(specifier)) {
+      violations.push({
+        path,
+        rule: "hono-outside-server",
+        detail: `Hono は apps/server の adapter 層だけで使えます: ${specifier}`,
+      });
+    }
+
     if (isInternalPackagePath(specifier)) {
       violations.push({
         path,
@@ -187,6 +205,7 @@ export function findDependencyBoundaryViolations(
     const isApplication = path.includes("packages/application/");
     const flags: LayerFlags = {
       isLogicLayer: isDomain || isApplication,
+      isServerApp: path.includes("apps/server/"),
       isWeb: path.includes("apps/web/"),
     };
 

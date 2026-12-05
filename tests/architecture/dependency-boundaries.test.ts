@@ -64,6 +64,18 @@ describe("依存境界の検査", () => {
     );
   });
 
+  it("packages/server-runtime の Hono import を環境境界として報告する", () => {
+    const files = [
+      readFixture(
+        "violating/server-runtime-imports-hono.ts",
+        "packages/server-runtime/src/__fixtures__/imports-hono.ts"
+      ),
+    ];
+    expect(rulesOf(findDependencyBoundaryViolations(files))).toEqual([
+      "hono-outside-server",
+    ]);
+  });
+
   it("apps/web からの @morse/domain 直接 import を報告する", () => {
     const files = [
       readFixture(
