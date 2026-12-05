@@ -1,41 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { FixtureScheduler } from "./fixture-client.js";
+
+import { FakeClock } from "../../../../tests/support/fake-clock.js";
 import { createFixtureClient } from "./fixture-client.js";
-
-interface FakeScheduler {
-  readonly cancelCount: number;
-  readonly pendingCount: number;
-  readonly scheduler: FixtureScheduler;
-  readonly tick: () => void;
-}
-
-function createFakeScheduler(): FakeScheduler {
-  let callbacks: Array<() => void> = [];
-  let cancelCount = 0;
-
-  return {
-    scheduler: {
-      scheduleRepeating(callback) {
-        callbacks.push(callback);
-        return () => {
-          cancelCount += 1;
-          callbacks = [];
-        };
-      },
-    },
-    get pendingCount() {
-      return callbacks.length;
-    },
-    get cancelCount() {
-      return cancelCount;
-    },
-    tick: () => {
-      for (const callback of [...callbacks]) {
-        callback();
-      }
-    },
-  };
-}
 
 describe("fixture クライアント", () => {
   it("テスト表示用の初期状態を返す", () => {
@@ -104,15 +70,15 @@ describe("fixture クライアント", () => {
     client.dispose();
   });
 
-  it("スケジューラの更新を購読者へ流す", () => {
-    const fake = createFakeScheduler();
-    const client = createFixtureClient({ scheduler: fake.scheduler });
+  it("時計の前進を購読者へ流す", () => {
+    const clock = new FakeClock();
+    const client = createFixtureClient({ clock });
     let count = 0;
 
     client.subscribe(() => {
       count += 1;
     });
-    fake.tick();
+    clock.advance(1000);
 
     expect(count).toBe(1);
     expect(client.getSnapshot().revision).toBe(1);
@@ -121,20 +87,19 @@ describe("fixture クライアント", () => {
   });
 
   it("dispose 後は通知せず、操作は DISPOSED、保留タイマーは0件", async () => {
-    const fake = createFakeScheduler();
-    const client = createFixtureClient({ scheduler: fake.scheduler });
+    const clock = new FakeClock();
+    const client = createFixtureClient({ clock });
     let count = 0;
 
     const stop = client.subscribe(() => {
       count += 1;
     });
-    expect(fake.pendingCount).toBe(1);
+    expect(clock.pendingCount).toBe(1);
 
     client.dispose();
-    expect(fake.pendingCount).toBe(0);
-    expect(fake.cancelCount).toBe(1);
+    expect(clock.pendingCount).toBe(0);
 
-    fake.tick();
+    clock.advance(1000);
     stop();
     const result = await client.actions.createRoom();
 

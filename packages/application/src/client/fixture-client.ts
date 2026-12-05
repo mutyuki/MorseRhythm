@@ -1,6 +1,8 @@
 import type { PlayerId, RoomId, RoundId, ServerMonoMs } from "@morse/domain";
 import { asPlayerId, asRoomId, asServerMonoMs } from "@morse/domain";
 
+import type { ClockPort } from "../ports/clock.js";
+import { asMonotonicMs } from "../ports/clock.js";
 import type {
   ActionAvailability,
   ActionResult,
@@ -12,21 +14,14 @@ import type {
 } from "./contracts.js";
 
 /**
- * fixture が時刻を進めるためのスケジューラ。
+ * fixture クライアントの生成オプション。
  *
- * Application 層はタイマー API を持たないため、実装は起動処理（web）から注入する。
- * dispose で解除関数を必ず呼び、保留中のタイマーを残さない。
+ * 時計は ClockPort として注入する。Application 層はタイマー API を
+ * 持たないため、実時計・偽時計のどちらでも差し替えられる。
+ * dispose で購読を解除し、保留中の期限を残さない。
  */
-export interface FixtureScheduler {
-  readonly scheduleRepeating: (
-    callback: () => void,
-    intervalMs: number
-  ) => () => void;
-}
-
-/** fixture クライアントの生成オプション。 */
 export interface FixtureClientOptions {
-  readonly scheduler?: FixtureScheduler;
+  readonly clock?: ClockPort;
   readonly tickIntervalMs?: number;
 }
 
@@ -221,16 +216,26 @@ export function createFixtureClient(
     },
   };
 
-  if (options.scheduler) {
-    const { scheduler } = options;
-    cancelTick = scheduler.scheduleRepeating(() => {
-      if (disposed) {
-        return;
-      }
-      state.serverNowMs += 1000;
-      state.revision += 1;
-      emit();
-    }, options.tickIntervalMs ?? DEFAULT_TICK_INTERVAL_MS);
+  if (options.clock) {
+    const { clock } = options;
+    const tickIntervalMs = options.tickIntervalMs ?? DEFAULT_TICK_INTERVAL_MS;
+    state.serverNowMs = clock.now();
+
+    const scheduleTick = () => {
+      cancelTick = clock.schedule(
+        asMonotonicMs(clock.now() + tickIntervalMs),
+        () => {
+          if (disposed) {
+            return;
+          }
+          state.serverNowMs = clock.now();
+          state.revision += 1;
+          emit();
+          scheduleTick();
+        }
+      );
+    };
+    scheduleTick();
   }
 
   return {

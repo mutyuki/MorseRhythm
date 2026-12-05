@@ -53,8 +53,8 @@ export {
   SUBMISSION_STATES,
   SYNC_QUALITIES,
 } from "./client/contracts.js";
-export type {
-  FixtureClientOptions,
-  FixtureScheduler,
-} from "./client/fixture-client.js";
+export type { FixtureClientOptions } from "./client/fixture-client.js";
 export { createFixtureClient } from "./client/fixture-client.js";
+export type { ClockPort, MonotonicMs } from "./ports/clock.js";
+export { asMonotonicMs } from "./ports/clock.js";
+export type { RandomPort } from "./ports/random.js";

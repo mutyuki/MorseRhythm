@@ -37,6 +37,9 @@ importers:
       '@morse/application':
         specifier: workspace:*
         version: link:../../packages/application
+      '@morse/content':
+        specifier: workspace:*
+        version: link:../../packages/content
     devDependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.3.3
