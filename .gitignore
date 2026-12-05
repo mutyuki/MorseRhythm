@@ -10,3 +10,5 @@ README.prototype.local.md
 .env.*
 !.env.example
 *.log
+*.tsbuildinfo
+.vitest/
