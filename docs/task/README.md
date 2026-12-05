@@ -44,4 +44,4 @@
 | [T38](T38-route-split-and-spa-fallback.md) | 画面を / ・/join/:roomCode ・/admin に分割し SPA フォールバックを実装する | 未着手 | [#71](https://github.com/mutyuki/MorseRhythm/issues/71) |
 | [T39](T39-display-name-and-join-flow.md) | 参加者名（displayName）の契約・プロトコル・参加フローを作る | 未着手 | [#72](https://github.com/mutyuki/MorseRhythm/issues/72) |
 | [T40](T40-production-host-screen-and-qr.md) | 本番ホスト画面（16:9・1画面）と QR 参加・遊べる配線を作る | 未着手 | [#75](https://github.com/mutyuki/MorseRhythm/issues/75) |
-| [T41](T41-mobile-join-screen-and-local-play.md) | スマホ参加画面（名前だけで即参加）を作り本番相当の1戦を確認する | 未着手 | — |
+| [T41](T41-mobile-join-screen-and-local-play.md) | スマホ参加画面（名前だけで即参加）を作り本番相当の1戦を確認する | 未着手 | [#77](https://github.com/mutyuki/MorseRhythm/issues/77) |
