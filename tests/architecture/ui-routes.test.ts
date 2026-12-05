@@ -22,10 +22,12 @@ function filesUnder(dir: string, extension: string): string[] {
 
 describe("画面とadminの境界", () => {
   it("screensはdebug-uiをimportせず、debug-uiはadminからのみimportされる", () => {
-    const screens = filesUnder(join(ROOT, "screens"), ".svelte").map((file) => ({
-      file,
-      source: readFileSync(file, "utf8"),
-    }));
+    const screens = filesUnder(join(ROOT, "screens"), ".svelte").map(
+      (file) => ({
+        file,
+        source: readFileSync(file, "utf8"),
+      })
+    );
     for (const { file, source } of screens) {
       expect(source, file).not.toMatch(DEBUG_UI_IMPORT);
       expect(source, file).not.toMatch(BOOTSTRAP_IMPORT);
