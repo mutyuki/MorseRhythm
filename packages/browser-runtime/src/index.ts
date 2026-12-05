@@ -12,6 +12,19 @@ export type {
 export { createAudioOutput } from "./audio/audio-output.ts";
 export type { ScheduledClick } from "./audio/audio-plan.ts";
 export { buildAudioSchedule } from "./audio/audio-plan.ts";
+export type {
+  AudioOutputTimestampLike,
+  OutputTimestampSupport,
+} from "./audio/output-timestamp.ts";
+export {
+  outputLatencySeconds,
+  readOutputTimestamp,
+} from "./audio/output-timestamp.ts";
+export type {
+  ScheduleCommitter,
+  ScheduleTarget,
+} from "./audio/schedule-commit.ts";
+export { createScheduleCommitter } from "./audio/schedule-commit.ts";
 export type { ClickSoundSpec, SoundMap } from "./audio/sound-map.ts";
 export { ALTERNATE_SOUND_MAP, DEFAULT_SOUND_MAP } from "./audio/sound-map.ts";
 export type {
