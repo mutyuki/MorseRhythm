@@ -208,3 +208,5 @@ HTTPS/WSSで到達できる検証構成を準備し、仮UIでiPhone・Android�
 ```
 
 タスクごとの結果を残し、UIが表示できたことだけで採点・同期・協力戦を完了としない。
+
+- 実サーバー結線では `room-actor`・`attempt-store`・`collect-window` を `/ws` 経路に接続し、締切0点確定・ACK重複排除・終了要求の消費を実経路で確認する（T35）。

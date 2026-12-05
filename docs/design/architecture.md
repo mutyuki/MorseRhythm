@@ -154,3 +154,5 @@ GitHubの引き継ぎ資料には旧アプリ全体を収録せず、必要な�
 - [@hono/node-server](https://github.com/honojs/node-server): Node.js向けHonoアダプター。`serve`の`websocket`連携で`ws`の`noServer`を使う。
 - [W3C High Resolution Time](https://www.w3.org/TR/hr-time/): 単調時計の性質。異なる端末の時刻を直接比較しない。
 - [PixiJS公式](https://pixijs.com/8.x/guides/getting-started/intro): 正式UI工程で描画手段を選ぶ際の再確認先。導入は未決定。
+
+- ラウンドのフェーズ進行は `apps/server` の tick adapter（200ms 間隔）が `RoomEngine.advance(now)` を呼び、engine は `now` 注入だけで時刻を扱う。engine 内で実時計は読まない。

@@ -9,6 +9,8 @@ import {
 } from "@morse/domain";
 import type { ClientMessage, InputEdge } from "@morse/protocol";
 import { validateMessage } from "@morse/protocol";
+import type { AttemptStore } from "@morse/server-runtime";
+import { createAttemptStore } from "@morse/server-runtime";
 
 import type {
   RoomHandle,
@@ -46,6 +48,7 @@ interface Connection {
 }
 
 interface RoomState {
+  attempts: AttemptStore | null;
   battleId: string | null;
   readonly connections: Map<SocketPort, Connection>;
   hostDisconnectQueued: boolean;
@@ -127,6 +130,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
       return found;
     }
     const created: RoomState = {
+      attempts: null,
       battleId: battleIdOf(room.roomId),
       connections: new Map(),
       hostDisconnectQueued: false,
@@ -225,6 +229,8 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           epoch: EPOCH,
           roundId: asRoundId(eventMessage.roundId ?? ""),
         };
+        state.attempts?.resolve();
+        state.attempts = null;
         // 全端末へ同じ内容を1回だけ配信する。
         broadcast(state, resolved);
       }
@@ -256,6 +262,12 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           state.hostDisconnectQueued = true;
           registry.enqueueFinishRequest({
             reason: "host_disconnected",
+            roomId: state.room.roomId,
+          });
+        }
+        if (state.connections.size === 0) {
+          registry.enqueueFinishRequest({
+            reason: "all_players_disconnected",
             roomId: state.room.roomId,
           });
         }
@@ -365,6 +377,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             return;
           case "audio_ready":
             if (message.audioReady) {
+              state.room.setAudioReady(true);
               connection.transport.send({
                 requestId,
                 type: "enable_host_audio",
@@ -384,14 +397,43 @@ export function createRoomService(registry: RoomRegistry): RoomService {
               sendError(socket, fallbackSession, "INVALID_PHASE");
               return;
             }
+            if (!state.attempts) {
+              state.attempts = createAttemptStore({
+                battleId: state.battleId,
+                deadlineMs: registry.now() + 5000,
+                epoch: EPOCH,
+                roundId: message.roundId,
+              });
+            }
+            const acknowledged = state.attempts.acknowledge({
+              attemptId: message.attemptId,
+              battleId: message.battleId,
+              epoch: message.epoch,
+              fingerprint: JSON.stringify(message.inputs),
+              receivedAtMs: registry.now(),
+              revision: message.epoch,
+              roundId: message.roundId,
+            });
+            if (!acknowledged.ok) {
+              sendError(
+                socket,
+                connection.sessionId,
+                acknowledged.error,
+                requestId
+              );
+              return;
+            }
             sendTo(socket, connection.sessionId, {
               attemptId: message.attemptId,
               battleId: message.battleId,
               epoch: message.epoch,
               roundId: message.roundId,
-              status: "accepted",
+              status: acknowledged.ack.status,
               type: "attempt_ack",
             });
+            if (acknowledged.ack.status === "duplicate") {
+              return;
+            }
             connection.transport.send({
               attemptId: message.attemptId,
               epoch: message.epoch,

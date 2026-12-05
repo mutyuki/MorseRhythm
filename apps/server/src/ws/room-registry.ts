@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { RoomEngine } from "@morse/application";
 import { createRoomEngine } from "@morse/application";
-import type { Pattern, RoomId } from "@morse/domain";
+import { DEFAULT_BATTLE_CONFIG, selectQuestions } from "@morse/content";
+import type { RoomId } from "@morse/domain";
 import {
   asRoomId,
   createPattern,
@@ -9,9 +10,6 @@ import {
 } from "@morse/domain";
 
 const TICKET_TTL_MS = 60_000;
-const MAX_PLAYERS = 10;
-const BPM = 120;
-const WINDOWS = { closeWindowMs: 100, perfectWindowMs: 50 };
 
 export interface TicketRecord {
   readonly expiresAtMs: number;
@@ -42,6 +40,7 @@ export interface RoomHandle {
   readonly code: string;
   readonly engine: RoomEngine;
   readonly roomId: RoomId;
+  readonly setAudioReady: (ready: boolean) => void;
 }
 
 export interface RoomRegistry {
@@ -56,6 +55,7 @@ export interface RoomRegistry {
   readonly enqueueFinishRequest: (request: FinishRequest) => void;
   readonly findRoomByCode: (code: string) => RoomHandle | null;
   readonly getRoom: (roomId: RoomId) => RoomHandle | null;
+  readonly listRooms: () => readonly RoomHandle[];
   readonly now: () => number;
   /** チケットを消費せずに有効性だけを見る。 */
   readonly peekTicket: (ticket: string) => TicketRecord | null;
@@ -70,52 +70,72 @@ function randomCode(): string {
   return randomBytes(4).toString("hex").toUpperCase().slice(0, 6);
 }
 
-function patternOf(reading: string): Pattern {
-  const created = createPattern(reading, {
-    barUnits: 16,
-    bpm: BPM,
-    minimumFrameUnits: 32,
-  });
-  if (!created.ok) {
-    throw new Error(`譜面を作れません: ${reading}`);
+function seededRandom(seed: string): () => number {
+  const modulus = 2_147_483_647;
+  let state = 1;
+  for (const char of seed) {
+    state = (state * 31 + char.charCodeAt(0)) % modulus;
   }
-  return created.pattern;
+  return () => {
+    state = (state * 48_271) % modulus;
+    return state / modulus;
+  };
 }
 
-const READINGS = [
-  "ねこ",
-  "そら",
-  "はな",
-  "うみ",
-  "とり",
-  "やま",
-  "かわ",
-  "つき",
-];
+function createQuestions() {
+  const selected = selectQuestions(
+    "words.v1",
+    DEFAULT_BATTLE_CONFIG.maxRounds,
+    {
+      next: seededRandom(DEFAULT_BATTLE_CONFIG.contentSeed ?? "server-seed"),
+    }
+  );
+  if (!selected.ok) {
+    throw new Error("出題を選べません");
+  }
+  return selected.words.map((word) => {
+    const created = createPattern(word.reading, {
+      barUnits: DEFAULT_BATTLE_CONFIG.barUnits,
+      bpm: DEFAULT_BATTLE_CONFIG.bpm,
+      minimumFrameUnits: DEFAULT_BATTLE_CONFIG.minimumFrameUnits,
+    });
+    if (!created.ok) {
+      throw new Error(`譜面を作れません: ${word.id}`);
+    }
+    return {
+      frameUnits: created.pattern.frameUnits,
+      pattern: created.pattern,
+      patternId: word.id,
+      questionId: word.id,
+      units: created.pattern.units,
+    };
+  });
+}
 
-function createEngine(roomId: RoomId, roomCode: string): RoomEngine {
+function createEngine(
+  roomId: RoomId,
+  roomCode: string,
+  audioReady: { value: boolean },
+  now: () => number
+): RoomEngine {
   return createRoomEngine({
-    audio: { isReady: () => true },
-    bpm: BPM,
+    audio: { isReady: () => audioReady.value },
+    bpm: DEFAULT_BATTLE_CONFIG.bpm,
+    collectGraceMs: 500,
     epoch: 1,
     maxHp: 1000,
-    maxPlayers: MAX_PLAYERS,
-    maxRounds: 20,
-    questions: READINGS.map((reading) => {
-      const pattern = patternOf(reading);
-      return {
-        frameUnits: pattern.frameUnits,
-        pattern,
-        patternId: reading,
-        questionId: reading,
-        units: pattern.units,
-      };
-    }),
+    maxPlayers: DEFAULT_BATTLE_CONFIG.maxPlayers,
+    maxRounds: DEFAULT_BATTLE_CONFIG.maxRounds,
+    now,
+    questions: createQuestions(),
     roomCode,
     roomId,
-    scoreMax: 100,
+    scoreMax: DEFAULT_BATTLE_CONFIG.scoreMax,
     scoring: createPrototypeCompatibleScoringPolicy(),
-    windows: WINDOWS,
+    windows: {
+      closeWindowMs: DEFAULT_BATTLE_CONFIG.closeWindowMs,
+      perfectWindowMs: DEFAULT_BATTLE_CONFIG.perfectWindowMs,
+    },
   });
 }
 
@@ -158,10 +178,14 @@ export function createRoomRegistry(
       pruneExpired();
       const code = randomCode();
       const roomId = asRoomId(`room-${randomUUID()}`);
+      const audioReady = { value: false };
       const room: RoomHandle = {
         code,
-        engine: createEngine(roomId, code),
+        engine: createEngine(roomId, code, audioReady, now),
         roomId,
+        setAudioReady: (ready) => {
+          audioReady.value = ready;
+        },
       };
       rooms.set(roomId, room);
       roomsByCode.set(code, room);
@@ -200,6 +224,7 @@ export function createRoomRegistry(
     },
     findRoomByCode: (code) => roomsByCode.get(code) ?? null,
     getRoom: (roomId) => rooms.get(roomId) ?? null,
+    listRooms: () => [...rooms.values()],
     enqueueFinishRequest: (request) => {
       finishRequests.push(request);
     },

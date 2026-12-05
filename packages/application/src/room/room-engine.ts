@@ -23,6 +23,7 @@ import type {
   ServerMessage,
   TransportPort,
 } from "../ports/transport.ts";
+import { createAccompanimentPlan } from "./accompaniment-plan.ts";
 import type { Assignment } from "./assign.ts";
 import { assignRound } from "./assign.ts";
 import type { BattleState } from "./battle-state.ts";
@@ -43,11 +44,13 @@ export interface RoomEngineOptions {
   readonly assignmentPolicyId?: string;
   readonly audio: AudioReadinessPort;
   readonly bpm: number;
+  readonly collectGraceMs?: number;
   readonly difficultyPolicyId?: string;
   readonly epoch: number;
   readonly maxHp: number;
   readonly maxPlayers: number;
   readonly maxRounds: number;
+  readonly now?: () => number;
   readonly questions: readonly RoomQuestion[];
   readonly roomCode?: string;
   readonly roomId: RoomId;
@@ -57,7 +60,11 @@ export interface RoomEngineOptions {
 }
 
 export interface RoomEngine {
+  readonly advance: (nowServerMonoMs: number) => void;
   readonly connect: (sessionId: string) => TransportPort;
+  readonly endBattle: (
+    reason: "all_players_disconnected" | "host_disconnected"
+  ) => boolean;
 }
 
 interface Session {
@@ -77,6 +84,14 @@ interface Participant {
   readonly session: Session;
 }
 
+interface RoundSchedule {
+  readonly collectEndsAtMs: number;
+  readonly countInEndsAtMs: number;
+  readonly exampleEndsAtMs: number;
+  readonly performEndsAtMs: number;
+  readonly startsAtMs: number;
+}
+
 interface EngineState {
   assignments: ReadonlyMap<PlayerId, Assignment>;
   battle: BattleState | null;
@@ -84,6 +99,7 @@ interface EngineState {
   lastScores: ReadonlyMap<PlayerId, number>;
   revision: number;
   roundIndex: number;
+  schedule: RoundSchedule | null;
   started: boolean;
   submissions: Map<PlayerId, number>;
 }
@@ -168,6 +184,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     lastScores: new Map(),
     revision: 0,
     roundIndex: 0,
+    schedule: null,
     started: false,
     submissions: new Map(),
   };
@@ -253,7 +270,15 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       round:
         viewAssignment && pattern && progress
           ? {
-              accompaniment: EMPTY_ACCOMPANIMENT,
+              accompaniment: state.schedule
+                ? createAccompanimentPlan({
+                    bars: Math.max(1, Math.ceil(question.frameUnits / 16)),
+                    countInBeats: 4,
+                    startsAtServerMonoMs: asServerMonoMs(
+                      state.schedule.startsAtMs
+                    ),
+                  })
+                : EMPTY_ACCOMPANIMENT,
               assignment:
                 assignment && role === "participant"
                   ? {
@@ -281,8 +306,12 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
                 })),
               },
               inputWindow: {
-                endsAtServerMonoMs: asServerMonoMs(0),
-                startsAtServerMonoMs: asServerMonoMs(0),
+                endsAtServerMonoMs: asServerMonoMs(
+                  state.schedule?.performEndsAtMs ?? 0
+                ),
+                startsAtServerMonoMs: asServerMonoMs(
+                  state.schedule?.exampleEndsAtMs ?? 0
+                ),
               },
               maxRounds: progress.maxRounds,
               showRhythmDuringInput: true,
@@ -292,9 +321,39 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       selfPlayerId,
       timing: {
         ...base.timing,
-        nowServerMonoMs: asServerMonoMs(state.revision),
+        nowServerMonoMs: asServerMonoMs(now()),
+        phaseEndsAtServerMonoMs: asServerMonoMs(
+          phaseEndsAt(state.schedule, state.battle?.phase ?? "lobby")
+        ),
+        phaseStartsAtServerMonoMs: asServerMonoMs(
+          state.schedule?.startsAtMs ?? 0
+        ),
       },
     };
+  };
+
+  const now = options.now ?? (() => 0);
+
+  const phaseEndsAt = (
+    schedule: RoundSchedule | null,
+    phase: string
+  ): number => {
+    if (!schedule) {
+      return 0;
+    }
+    if (phase === "count_in") {
+      return schedule.countInEndsAtMs;
+    }
+    if (phase === "example" || phase === "question") {
+      return schedule.exampleEndsAtMs;
+    }
+    if (phase === "perform") {
+      return schedule.performEndsAtMs;
+    }
+    if (phase === "collect") {
+      return schedule.collectEndsAtMs;
+    }
+    return 0;
   };
 
   const broadcast = (effects: ServerMessage[] = []) => {
@@ -363,12 +422,39 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       }
     }
 
+    const unitMs = 60_000 / options.bpm / 4;
+    const frameUnits = Math.max(
+      ...eligible.map((playerId) => {
+        const assignment = assignmentResult.assignments.get(playerId);
+        const question = options.questions.find(
+          (candidate) => candidate.questionId === assignment?.questionId
+        );
+        return question?.frameUnits ?? 32;
+      }),
+      32
+    );
+    const startsAtMs = now();
+    const countInEndsAtMs = startsAtMs + 4 * unitMs;
+    const exampleEndsAtMs = countInEndsAtMs + frameUnits * unitMs;
+    const performEndsAtMs = exampleEndsAtMs + frameUnits * unitMs;
+    const schedule: RoundSchedule = {
+      collectEndsAtMs: performEndsAtMs + (options.collectGraceMs ?? 500),
+      countInEndsAtMs,
+      exampleEndsAtMs,
+      performEndsAtMs,
+      startsAtMs,
+    };
+
     state = {
       ...state,
       assignments: assignmentResult.assignments,
-      battle: prepared,
+      battle: {
+        ...prepared,
+        phase: options.now ? "count_in" : "perform",
+      },
       eligible,
       roundIndex: state.roundIndex + 1,
+      schedule,
       submissions: new Map(),
     };
   };
@@ -605,7 +691,11 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           return;
         }
         const { battle } = state;
-        if (battle?.phase !== "perform") {
+        if (
+          battle?.phase !== "perform" &&
+          battle?.phase !== "count_in" &&
+          battle?.phase !== "example"
+        ) {
           reply(session, message.requestId, "INVALID_PHASE");
           return;
         }
@@ -615,6 +705,12 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         ) {
           reply(session, message.requestId, "INVALID_PHASE");
           return;
+        }
+        if (state.battle && state.battle.phase !== "perform") {
+          state = {
+            ...state,
+            battle: { ...state.battle, phase: "perform" },
+          };
         }
         const assignment = state.assignments.get(participant.playerId);
         const question = options.questions.find(
@@ -666,7 +762,61 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     }
   };
 
+  const advance = (nowServerMonoMs: number) => {
+    const { battle, schedule } = state;
+    if (!(battle && schedule) || battle.phase === "ended") {
+      return;
+    }
+    if (
+      battle.phase === "count_in" &&
+      nowServerMonoMs >= schedule.countInEndsAtMs
+    ) {
+      state = { ...state, battle: { ...battle, phase: "example" } };
+      broadcast();
+      return;
+    }
+    if (
+      battle.phase === "example" &&
+      nowServerMonoMs >= schedule.exampleEndsAtMs
+    ) {
+      state = { ...state, battle: { ...battle, phase: "perform" } };
+      broadcast();
+      return;
+    }
+    if (
+      battle.phase === "perform" &&
+      nowServerMonoMs >= schedule.performEndsAtMs
+    ) {
+      state = { ...state, battle: { ...battle, phase: "collect" } };
+      broadcast();
+      return;
+    }
+    if (
+      battle.phase === "collect" &&
+      nowServerMonoMs >= schedule.collectEndsAtMs
+    ) {
+      resolveCurrentRound();
+    }
+  };
+
+  const endBattle = (
+    reason: "all_players_disconnected" | "host_disconnected"
+  ): boolean => {
+    if (!state.battle || state.battle.phase === "ended") {
+      return false;
+    }
+    const ended = runCommand(state.battle, { reason, type: "end_battle" });
+    if (!ended) {
+      return false;
+    }
+    state = { ...state, battle: ended, schedule: null };
+    broadcast();
+    return true;
+  };
+
   return {
+    advance,
+    endBattle,
     connect: (sessionId) => {
       const session: Session = {
         connected: true,
