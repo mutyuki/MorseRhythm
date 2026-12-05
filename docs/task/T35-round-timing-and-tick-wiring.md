@@ -1,10 +1,10 @@
 ---
 id: T35
 title: "ラウンドの時刻・締切・フェーズ進行と server-runtime の接続を行う"
-status: 未着手
+status: 完了
 depends_on: T34
 issue: "#65 https://github.com/mutyuki/MorseRhythm/issues/65"
-assignee: ""
+assignee: "Issue Developer"
 ---
 
 ## 内容

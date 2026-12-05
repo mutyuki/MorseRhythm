@@ -1,10 +1,10 @@
 ---
 id: T34
 title: "/ws の操作応答と部屋コードを一本化する"
-status: 未着手
+status: 完了
 depends_on: none
 issue: "#63 https://github.com/mutyuki/MorseRhythm/issues/63"
-assignee: ""
+assignee: "Issue Developer"
 ---
 
 ## 内容
