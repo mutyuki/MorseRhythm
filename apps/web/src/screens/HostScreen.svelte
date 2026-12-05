@@ -237,6 +237,7 @@
         ></div>
       {/each}
 
+      {#if scene !== "ended"}
       <div class="seats bottom">
         <SeatGrid {players} {verdicts} />
         {#if lastJudge}
@@ -245,6 +246,7 @@
           </div>
         {/if}
       </div>
+      {/if}
 
       {#if scene === "attack"}
         <div class="attack">攻撃</div>
@@ -341,7 +343,12 @@
     font-size: 96px;
     color: var(--mr-hit);
   }
-  .restart { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); }
+  .restart {
+    position: absolute;
+    left: 50%;
+    top: 470px;
+    transform: translateX(-50%);
+  }
   .fault {
     position: absolute;
     left: 0;

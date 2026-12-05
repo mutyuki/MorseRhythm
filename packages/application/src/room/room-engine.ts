@@ -852,7 +852,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
             (judgment) => judgment.inputIndex === message.played.length - 1
           )?.verdict;
           if (verdict) {
-            send(session, {
+            const judged = {
               event: {
                 battleId: currentBattleId(),
                 epoch: options.epoch,
@@ -867,7 +867,12 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
                 verdict,
               } as never,
               type: "event",
-            });
+            } as const;
+            for (const member of sessions.values()) {
+              if (member.connected) {
+                send(member, judged);
+              }
+            }
           }
         }
         state.lastInputCounts.set(participant.playerId, message.played.length);

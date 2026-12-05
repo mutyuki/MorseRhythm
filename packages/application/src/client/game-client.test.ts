@@ -313,6 +313,33 @@ describe("UI用の公開契約", () => {
     expect(resolved?.completedRounds).toBe(1);
   });
 
+  it("note_judgedは提出者だけでなくホストにも届く", async () => {
+    const { engine, host } = setup();
+    await host.actions.createRoom();
+    const player = await joined(engine, "あおい");
+    await player.actions.ready();
+    await host.actions.enableHostAudio();
+    await host.actions.startBattle();
+    const events: string[] = [];
+    host.subscribeEffects((event) => {
+      if (event.type === "note_judged") {
+        events.push(event.playerId);
+      }
+    });
+    const { example } = player.getSnapshot().round ?? {};
+    if (!example) {
+      throw new Error("example");
+    }
+    const unit = 60_000 / 120 / 4;
+    await player.actions.submitAttempt(
+      example.notes.slice(0, 1).map((note) => ({
+        durationMs: note.durationUnits * unit,
+        startMs: note.startUnits * unit,
+      }))
+    );
+    expect(events).toHaveLength(1);
+  });
+
   it("入力が増えた提出だけnote_judgedを1件配信する", async () => {
     const { engine, host } = setup();
     await host.actions.createRoom();
