@@ -1,10 +1,10 @@
 ---
 id: T39
 title: "参加者名（displayName）の契約・プロトコル・参加フローを作る"
-status: 未着手
+status: 完了
 depends_on: none
 issue: "#72 https://github.com/mutyuki/MorseRhythm/issues/72"
-assignee: ""
+assignee: "Issue Developer"
 ---
 
 ## 内容

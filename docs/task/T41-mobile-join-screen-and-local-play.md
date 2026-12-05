@@ -1,10 +1,10 @@
 ---
 id: T41
 title: "スマホ参加画面（名前だけで即参加）を作り本番相当の1戦を確認する"
-status: 未着手
+status: 完了
 depends_on: T40
 issue: "#77 https://github.com/mutyuki/MorseRhythm/issues/77"
-assignee: ""
+assignee: "Issue Developer"
 ---
 
 ## 内容
