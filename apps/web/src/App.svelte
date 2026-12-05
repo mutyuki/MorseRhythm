@@ -75,7 +75,11 @@
     <p class="test-banner" role="note">テスト表示（実データではありません）</p>
   {/if}
 
-  <p class="connection">接続: 未接続（L-08で実装）</p>
+  <p class="connection">
+    接続: {view.connection === "offline"
+      ? "未接続（L-08で実装）"
+      : view.connection}
+  </p>
 
   <fieldset class="mode">
     <legend>モード</legend>
@@ -330,7 +334,7 @@
   }
 
   :global(.panel-section th[scope="row"]) {
-    width: 40%;
+    width: 48%;
     font-weight: 500;
     color: #57534e;
   }
