@@ -1,6 +1,7 @@
 import { upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
 import {
+  createSpaFallback,
   createStaticMiddleware,
   defaultWebDistPath,
   staticRootExists,
@@ -70,6 +71,10 @@ export function createApp(options: CreateAppOptions): Hono {
     app.use("/*", staticMiddleware);
     if (staticRootExists(webDistPath)) {
       app.get("/", staticMiddleware);
+      const spa = createSpaFallback(webDistPath);
+      if (spa) {
+        app.get("*", spa as never);
+      }
     }
   }
 

@@ -65,8 +65,11 @@ Taskfile.yml             補足タスクの薄いラッパー（正はpnpmスク
 .node-version            CIが使うNodeの実測版
 apps/
   web/
+    src/routes.ts        自前の最小ルータ（/・/join/:roomCode・/admin）
+    src/screens/         本番画面（ホスト・参加の器）
+    src/admin/           /admin に退避した旧仮UI
     src/bootstrap/       アダプターの生成と注入
-    src/debug-ui/        ロジック開発中の仮UI
+    src/debug-ui/        /admin専用のパネル群
     src/presentation/    正式UI工程で使用。今は作り込まない
   server/
     src/http/            Honoアプリ・静的配信・/healthz

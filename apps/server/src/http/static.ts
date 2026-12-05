@@ -1,8 +1,10 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { serveStatic } from "@hono/node-server/serve-static";
+
+const EXTENSION_PATTERN = /\/[^/]*\.[^/]+$/u;
 
 /**
  * 仮UIのビルド成果物だけを配信する。存在しなければ配信しない。
@@ -24,4 +26,49 @@ export function createStaticMiddleware(webDistPath: string) {
 
 export function staticRootExists(webDistPath: string): boolean {
   return existsSync(join(webDistPath, "index.html"));
+}
+
+/** SPAフォールバックの対象か。拡張子なしGETでAcceptがHTMLのときだけ許可する。 */
+export function isSpaFallbackPath(
+  path: string,
+  method: string,
+  accept: string
+): boolean {
+  if (method !== "GET") {
+    return false;
+  }
+  if (path.includes("..") || path.includes("%2e%2e")) {
+    return false;
+  }
+  if (EXTENSION_PATTERN.test(path)) {
+    return false;
+  }
+  return accept.toLowerCase().includes("text/html");
+}
+
+/** dist/index.htmlを返すSPAフォールバック。distが無ければnull。 */
+export function createSpaFallback(webDistPath: string) {
+  const indexPath = join(webDistPath, "index.html");
+  if (!existsSync(indexPath)) {
+    return null;
+  }
+  return async (
+    c: {
+      req: {
+        path: string;
+        method: string;
+        header: (name: string) => string | undefined;
+      };
+      html: (body: string) => Response;
+    },
+    next: () => Promise<void>
+  ) => {
+    if (
+      !isSpaFallbackPath(c.req.path, c.req.method, c.req.header("accept") ?? "")
+    ) {
+      await next();
+      return;
+    }
+    return c.html(readFileSync(indexPath, "utf8"));
+  };
 }
