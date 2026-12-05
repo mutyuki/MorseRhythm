@@ -65,7 +65,19 @@ export function startServer(options: StartServerOptions = {}) {
     );
   });
 
+  const tick = setInterval(() => {
+    const now = registry.now();
+    for (const room of registry.listRooms()) {
+      room.engine.advance(now);
+    }
+    for (const request of registry.takeFinishRequests()) {
+      registry.getRoom(request.roomId)?.engine.endBattle(request.reason);
+    }
+  }, 200);
+  tick.unref();
+
   const shutdown = () => {
+    clearInterval(tick);
     for (const client of wss.clients) {
       client.close(1001, "server shutting down");
     }

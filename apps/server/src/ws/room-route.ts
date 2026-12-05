@@ -9,6 +9,13 @@ import {
 } from "@morse/domain";
 import type { ClientMessage, InputEdge } from "@morse/protocol";
 import { validateMessage } from "@morse/protocol";
+import type { AttemptStore } from "@morse/server-runtime";
+import {
+  createAttemptStore,
+  createCollectWindow,
+  createRoomActor,
+  createScheduleBroadcaster,
+} from "@morse/server-runtime";
 
 import type {
   RoomHandle,
@@ -46,10 +53,17 @@ interface Connection {
 }
 
 interface RoomState {
+  actor: ReturnType<typeof createRoomActor>;
+  attempts: AttemptStore | null;
+  audioPlanReady: boolean;
   battleId: string | null;
+  collectWindow: ReturnType<typeof createCollectWindow> | null;
   readonly connections: Map<SocketPort, Connection>;
   hostDisconnectQueued: boolean;
+  preparedRoundId: string | null;
   readonly room: RoomHandle;
+  scheduled: ReturnType<typeof createScheduleBroadcaster> | null;
+  scheduledRoundId: string | null;
 }
 
 function envelope(sessionId: string) {
@@ -127,7 +141,14 @@ export function createRoomService(registry: RoomRegistry): RoomService {
       return found;
     }
     const created: RoomState = {
+      actor: createRoomActor({ hp: 1000, now: registry.now }),
+      attempts: null,
+      audioPlanReady: false,
       battleId: battleIdOf(room.roomId),
+      collectWindow: null,
+      preparedRoundId: null,
+      scheduled: null,
+      scheduledRoundId: null,
       connections: new Map(),
       hostDisconnectQueued: false,
       room,
@@ -159,13 +180,88 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           readonly selfPlayerId?: string | null;
         };
         connection.playerId = snapshot.selfPlayerId ?? null;
+        if (connection.playerId !== null) {
+          state.actor.connectPlayer(asPlayerId(connection.playerId));
+        }
+        const gameView = engineMessage.snapshot as Record<string, unknown>;
         sendTo(socket, connection.sessionId, {
           snapshot: {
-            ...(engineMessage.snapshot as Record<string, unknown>),
+            ...gameView,
             battleId: battleIdOf(state.room.roomId),
           },
           type: "room_snapshot",
         });
+        const roundId =
+          typeof gameView.roundId === "string" ? gameView.roundId : null;
+        if (roundId && gameView.phase === "count_in") {
+          if (state.preparedRoundId !== roundId) {
+            state.preparedRoundId = roundId;
+            broadcast(state, {
+              planId: roundId,
+              roundId: asRoundId(roundId),
+              type: "round_prepared",
+              ...envelope("broadcast"),
+              battleId: asBattleId(state.battleId ?? ""),
+              epoch: EPOCH,
+            });
+          }
+          const timing = gameView.timing as {
+            readonly phaseStartsAtServerMonoMs?: number;
+          };
+          if (!state.scheduled && timing.phaseStartsAtServerMonoMs) {
+            state.scheduled = createScheduleBroadcaster({
+              epoch: EPOCH,
+              marginMs: 0,
+              nowMs: registry.now,
+              startsAtServerMonoMs: timing.phaseStartsAtServerMonoMs,
+            });
+          }
+          if (state.scheduled && state.scheduledRoundId !== roundId) {
+            const result = state.scheduled.report({
+              audioPlanReady: state.audioPlanReady,
+              host: true,
+              roundPlanReady: true,
+            });
+            if (result?.kind === "committed") {
+              state.scheduledRoundId = roundId;
+              broadcast(state, {
+                planId: roundId,
+                roundId: asRoundId(roundId),
+                startsAtServerMonoMs: asServerMonoMs(
+                  result.startsAtServerMonoMs
+                ),
+                type: "round_scheduled",
+                ...envelope("broadcast"),
+                battleId: asBattleId(state.battleId ?? ""),
+                epoch: EPOCH,
+              });
+              broadcast(state, {
+                planId: roundId,
+                startsAtServerMonoMs: asServerMonoMs(
+                  result.startsAtServerMonoMs
+                ),
+                type: "schedule_committed",
+                ...envelope("broadcast"),
+                battleId: asBattleId(state.battleId ?? ""),
+                epoch: EPOCH,
+                roundId: asRoundId(roundId),
+              });
+            }
+          }
+        }
+        const timingForWindow = gameView.timing as {
+          readonly phaseEndsAtServerMonoMs?: number;
+        };
+        if (
+          !state.collectWindow &&
+          gameView.phase === "perform" &&
+          typeof timingForWindow.phaseEndsAtServerMonoMs === "number"
+        ) {
+          state.collectWindow = createCollectWindow({
+            graceMs: 500,
+            inputEndsAtMs: timingForWindow.phaseEndsAtServerMonoMs,
+          });
+        }
         return;
       }
       if (engineMessage.type === "action_result") {
@@ -225,6 +321,11 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           epoch: EPOCH,
           roundId: asRoundId(eventMessage.roundId ?? ""),
         };
+        state.attempts?.resolve();
+        state.attempts = null;
+        state.collectWindow = null;
+        state.scheduled = null;
+        state.scheduledRoundId = null;
         // 全端末へ同じ内容を1回だけ配信する。
         broadcast(state, resolved);
       }
@@ -252,10 +353,23 @@ export function createRoomService(registry: RoomRegistry): RoomService {
         }
         state.connections.delete(socket);
         socketRooms.delete(socket);
-        if (ticket.role === "host" && !state.hostDisconnectQueued) {
-          state.hostDisconnectQueued = true;
+        if (ticket.role === "host") {
+          state.actor.disconnectHost();
+        } else {
+          const playerId = state.connections.get(socket)?.playerId;
+          if (playerId) {
+            state.actor.disconnectPlayer(asPlayerId(playerId));
+          }
+        }
+        for (const request of state.actor.finishRequests()) {
           registry.enqueueFinishRequest({
-            reason: "host_disconnected",
+            reason: request.reason,
+            roomId: state.room.roomId,
+          });
+        }
+        if (state.connections.size === 0) {
+          registry.enqueueFinishRequest({
+            reason: "all_players_disconnected",
             roomId: state.room.roomId,
           });
         }
@@ -365,6 +479,8 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             return;
           case "audio_ready":
             if (message.audioReady) {
+              state.audioPlanReady = true;
+              state.room.setAudioReady(true);
               connection.transport.send({
                 requestId,
                 type: "enable_host_audio",
@@ -384,14 +500,44 @@ export function createRoomService(registry: RoomRegistry): RoomService {
               sendError(socket, fallbackSession, "INVALID_PHASE");
               return;
             }
+            if (!state.attempts) {
+              state.attempts = createAttemptStore({
+                battleId: state.battleId,
+                deadlineMs:
+                  state.collectWindow?.deadlineMs() ?? registry.now() + 5000,
+                epoch: EPOCH,
+                roundId: message.roundId,
+              });
+            }
+            const acknowledged = state.attempts.acknowledge({
+              attemptId: message.attemptId,
+              battleId: message.battleId,
+              epoch: message.epoch,
+              fingerprint: JSON.stringify(message.inputs),
+              receivedAtMs: registry.now(),
+              revision: message.epoch,
+              roundId: message.roundId,
+            });
+            if (!acknowledged.ok) {
+              sendError(
+                socket,
+                connection.sessionId,
+                acknowledged.error,
+                requestId
+              );
+              return;
+            }
             sendTo(socket, connection.sessionId, {
               attemptId: message.attemptId,
               battleId: message.battleId,
               epoch: message.epoch,
               roundId: message.roundId,
-              status: "accepted",
+              status: acknowledged.ack.status,
               type: "attempt_ack",
             });
+            if (acknowledged.ack.status === "duplicate") {
+              return;
+            }
             connection.transport.send({
               attemptId: message.attemptId,
               epoch: message.epoch,

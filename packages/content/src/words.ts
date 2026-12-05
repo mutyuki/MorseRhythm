@@ -1,6 +1,6 @@
 import type { Pattern, PatternTiming } from "@morse/domain";
 
-import wordsData from "./words.v1.json";
+import wordsData from "./words.v1.json" with { type: "json" };
 
 /** 出題語彙の難易度。上級は今回収録しない。 */
 export type WordDifficulty = "easy" | "normal";

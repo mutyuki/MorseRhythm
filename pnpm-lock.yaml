@@ -38,12 +38,18 @@ importers:
       '@morse/application':
         specifier: workspace:*
         version: link:../../packages/application
+      '@morse/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@morse/domain':
         specifier: workspace:*
         version: link:../../packages/domain
       '@morse/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@morse/server-runtime':
+        specifier: workspace:*
+        version: link:../../packages/server-runtime
       hono:
         specifier: 4.13.23
         version: 4.13.23
