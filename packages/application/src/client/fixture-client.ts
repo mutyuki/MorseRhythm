@@ -1,0 +1,272 @@
+import type { PlayerId, RoomId, RoundId, ServerMonoMs } from "@morse/domain";
+import { asPlayerId, asRoomId, asServerMonoMs } from "@morse/domain";
+
+import type {
+  ActionAvailability,
+  ActionResult,
+  BattlePhase,
+  ConnectionState,
+  GameActions,
+  GameClient,
+  GameView,
+} from "./contracts.js";
+
+/**
+ * fixture が時刻を進めるためのスケジューラ。
+ *
+ * Application 層はタイマー API を持たないため、実装は起動処理（web）から注入する。
+ * dispose で解除関数を必ず呼び、保留中のタイマーを残さない。
+ */
+export interface FixtureScheduler {
+  readonly scheduleRepeating: (
+    callback: () => void,
+    intervalMs: number
+  ) => () => void;
+}
+
+/** fixture クライアントの生成オプション。 */
+export interface FixtureClientOptions {
+  readonly scheduler?: FixtureScheduler;
+  readonly tickIntervalMs?: number;
+}
+
+const FIXTURE_PLAYER_ID: PlayerId = asPlayerId("fixture-player");
+const FIXTURE_ROOM_ID: RoomId = asRoomId("fixture-room");
+const FIXTURE_ROUND_ID: RoundId | null = null;
+const FIXTURE_MAX_HP = 1000;
+const DEFAULT_TICK_INTERVAL_MS = 1000;
+
+const OK: ActionResult = { ok: true };
+const DISPOSED: ActionResult = { ok: false, error: "DISPOSED" };
+const INVALID_PHASE: ActionResult = { ok: false, error: "INVALID_PHASE" };
+
+interface FixtureState {
+  connection: ConnectionState;
+  phase: BattlePhase;
+  revision: number;
+  roomId: RoomId | null;
+  serverNowMs: number;
+}
+
+function availabilityOf(state: FixtureState): ActionAvailability {
+  const hasRoom = state.roomId !== null;
+  return {
+    acknowledgeResult: false,
+    cancelInput: false,
+    createRoom: !hasRoom,
+    enableHostAudio: hasRoom,
+    joinRoom: false,
+    leaveRoom: hasRoom,
+    press: false,
+    ready: false,
+    release: false,
+    startBattle: false,
+  };
+}
+
+function viewOf(state: FixtureState): GameView {
+  const now: ServerMonoMs = asServerMonoMs(state.serverNowMs);
+
+  return {
+    availability: availabilityOf(state),
+    battleId: null,
+    boss: {
+      bossId: "fixture-boss",
+      hp: FIXTURE_MAX_HP,
+      lastDamage: null,
+      maxHp: FIXTURE_MAX_HP,
+    },
+    connection: state.connection,
+    diagnostics: {
+      adapterErrors: [],
+      clockOffsetMs: null,
+      excludedReasons: [],
+      receivedCount: 0,
+      rttMs: null,
+      submitDeadlineServerMonoMs: null,
+    },
+    epoch: 0,
+    input: {
+      isAccepted: false,
+      isHeld: false,
+      recordedNoteCount: 0,
+    },
+    isTestFixture: true,
+    phase: state.phase,
+    players: [],
+    revision: state.revision,
+    role: "host",
+    round: null,
+    roundId: FIXTURE_ROUND_ID,
+    roomId: state.roomId,
+    selfPlayerId: FIXTURE_PLAYER_ID,
+    timing: {
+      audioReadiness: "unknown",
+      nowServerMonoMs: now,
+      phaseEndsAtServerMonoMs: now,
+      phaseStartsAtServerMonoMs: now,
+      syncQuality: "unknown",
+    },
+  };
+}
+
+/**
+ * テスト・開発専用の GameClient 実装。
+ *
+ * 実サーバーが無い段階で仮UIを動かすためのもので、製品経路へ既定値として
+ * 混ぜない。状態はすべて `isTestFixture: true` の読み取りモデルとして返す。
+ */
+export function createFixtureClient(
+  options: FixtureClientOptions = {}
+): GameClient {
+  const state: FixtureState = {
+    connection: "offline",
+    phase: "lobby",
+    revision: 0,
+    roomId: null,
+    serverNowMs: 0,
+  };
+
+  const listeners: Array<(view: Readonly<GameView>) => void> = [];
+
+  let disposed = false;
+  let cancelTick: (() => void) | null = null;
+
+  const emit = () => {
+    if (disposed) {
+      return;
+    }
+    const snapshot = viewOf(state);
+    for (const listener of [...listeners]) {
+      listener(snapshot);
+    }
+  };
+
+  const reject = (error: ActionResult): Promise<ActionResult> =>
+    Promise.resolve(error);
+
+  const ensureOpen = (): ActionResult | null => (disposed ? DISPOSED : null);
+
+  const actions: GameActions = {
+    acknowledgeResult: () => {
+      const closed = ensureOpen();
+      return reject(closed ?? INVALID_PHASE);
+    },
+    cancelInput: () => {
+      // fixture では入力を受け付けない。
+    },
+    createRoom: () => {
+      const closed = ensureOpen();
+      if (closed) {
+        return reject(closed);
+      }
+      if (state.roomId !== null) {
+        return reject(INVALID_PHASE);
+      }
+      state.roomId = FIXTURE_ROOM_ID;
+      state.connection = "online";
+      state.revision += 1;
+      emit();
+      return Promise.resolve(OK);
+    },
+    enableHostAudio: () => {
+      const closed = ensureOpen();
+      if (closed) {
+        return reject(closed);
+      }
+      if (state.roomId === null) {
+        return reject(INVALID_PHASE);
+      }
+      // fixture に音声は無い。実装は L-07。
+      return reject({ ok: false, error: "AUDIO_UNAVAILABLE" });
+    },
+    joinRoom: () => {
+      const closed = ensureOpen();
+      return reject(closed ?? INVALID_PHASE);
+    },
+    leaveRoom: () => {
+      const closed = ensureOpen();
+      if (closed) {
+        return reject(closed);
+      }
+      if (state.roomId === null) {
+        return reject(INVALID_PHASE);
+      }
+      state.roomId = null;
+      state.connection = "offline";
+      state.phase = "lobby";
+      state.revision += 1;
+      emit();
+      return Promise.resolve(OK);
+    },
+    press: () => {
+      // fixture では入力を受け付けない。
+    },
+    ready: () => {
+      const closed = ensureOpen();
+      return reject(closed ?? INVALID_PHASE);
+    },
+    release: () => {
+      // fixture では入力を受け付けない。
+    },
+    startBattle: () => {
+      const closed = ensureOpen();
+      if (closed) {
+        return reject(closed);
+      }
+      if (state.roomId === null) {
+        return reject(INVALID_PHASE);
+      }
+      return reject({ ok: false, error: "NOT_ENOUGH_PLAYERS" });
+    },
+  };
+
+  if (options.scheduler) {
+    const { scheduler } = options;
+    cancelTick = scheduler.scheduleRepeating(() => {
+      if (disposed) {
+        return;
+      }
+      state.serverNowMs += 1000;
+      state.revision += 1;
+      emit();
+    }, options.tickIntervalMs ?? DEFAULT_TICK_INTERVAL_MS);
+  }
+
+  return {
+    actions,
+    dispose: () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      listeners.length = 0;
+      if (cancelTick) {
+        cancelTick();
+        cancelTick = null;
+      }
+    },
+    getSnapshot: () => viewOf(state),
+    subscribe: (listener) => {
+      if (disposed) {
+        return () => {
+          // dispose 済みの購読は何もしない。
+        };
+      }
+      listeners.push(listener);
+      return () => {
+        const index = listeners.indexOf(listener);
+        if (index === -1) {
+          return;
+        }
+        listeners.splice(index, 1);
+      };
+    },
+    subscribeEffects: () => {
+      // fixture は表示用イベントを発行しない。
+      return () => {
+        // 解除は何もしない。
+      };
+    },
+  };
+}
