@@ -3,7 +3,7 @@ id: T26
 title: "L-10: 同期・遅延の診断UIと「受信時刻で採点しない」検証を作る"
 status: 未着手
 depends_on: T25
-issue: ""
+issue: "#59 https://github.com/mutyuki/MorseRhythm/issues/59"
 assignee: ""
 ---
 ## 内容

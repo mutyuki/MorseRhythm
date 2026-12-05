@@ -29,7 +29,7 @@
 | [T23](T23-host-and-all-disconnect.md) | L-09: 全員切断・ホスト切断の終了と復帰・新規途中参加を実装する | 未着手 | [#53](https://github.com/mutyuki/MorseRhythm/issues/53) |
 | [T24](T24-clock-sync.md) | L-10: 時計同期（ClockProbe / ClockModel）と遅延注入を作る | 未着手 | [#54](https://github.com/mutyuki/MorseRhythm/issues/54) |
 | [T25](T25-scheduling-and-output-timestamp.md) | L-10: 将来時刻予約・commit・音声出力時刻対応を実装する | 未着手 | [#57](https://github.com/mutyuki/MorseRhythm/issues/57) |
-| [T26](T26-latency-diagnostics.md) | L-10: 同期・遅延の診断UIと「受信時刻で採点しない」検証を作る | 未着手 | — |
+| [T26](T26-latency-diagnostics.md) | L-10: 同期・遅延の診断UIと「受信時刻で採点しない」検証を作る | 未着手 | [#59](https://github.com/mutyuki/MorseRhythm/issues/59) |
 | [T27](T27-https-wss-and-load-test.md) | L-11: HTTPS/WSS 検証構成と10人負荷試験を準備する | 未着手 | — |
 | [T28](T28-mobile-play.md) | L-11: 公開経路と携帯回線で実機試遊する（ユーザー承認が必要） | 未着手 | — |
 | [T29](T29-view-swap-and-contract-freeze.md) | L-12: 表示差し替え試験と公開契約の固定を行う | 未着手 | — |
