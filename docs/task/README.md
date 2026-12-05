@@ -36,4 +36,4 @@
 | [T30](T30-completion-gate.md) | L-12: ロジック層の完了ゲートを判定し手順書を整える | 未着手 | — |
 | [T31](T31-ci-workflow.md) | CI を GitHub Actions で整備する（補足タスク・L-xx外） | 完了 | [#25](https://github.com/mutyuki/MorseRhythm/issues/25) |
 | [T32](T32-taskfile.md) | Taskfile を既存 pnpm スクリプトの薄い入口として追加する（補足タスク・L-xx外） | 完了 | [#27](https://github.com/mutyuki/MorseRhythm/issues/27) |
-| [T33](T33-http-entry-hono.md) | HTTP 入口（Hono）と WS アップグレード基盤を作る（補足タスク・L-08前） | 未着手 | — |
+| [T33](T33-http-entry-hono.md) | HTTP 入口（Hono）と WS アップグレード基盤を作る（補足タスク・L-08前） | 未着手 | [#37](https://github.com/mutyuki/MorseRhythm/issues/37) |
