@@ -1,20 +1,67 @@
 <script lang="ts">
+  import type {
+    ActionErrorCode,
+    ActionResult,
+    GameClient,
+  } from "@morse/application";
+  import { onMount } from "svelte";
+
+  import { createDebugClient } from "./bootstrap/create-debug-client.js";
   import DiagnosticsPanel from "./debug-ui/DiagnosticsPanel.svelte";
   import HostPanel from "./debug-ui/HostPanel.svelte";
-  import ParticipantPanel from "./debug-ui/ParticipantPanel.svelte";
   import {
     IMPLEMENTATION_STAGES,
     IMPLEMENTATION_STATES,
   } from "./debug-ui/implementation-status.js";
+  import ParticipantPanel from "./debug-ui/ParticipantPanel.svelte";
 
   type Mode = "mock" | "device";
+  type FixtureAction = "createRoom" | "leaveRoom" | "enableHostAudio";
 
-let mode: Mode = $state("mock");
+  const client: GameClient = createDebugClient();
+  let view = $state(client.getSnapshot());
+  let actionMessage = $state("");
 
-const MODE_DESCRIPTIONS: Record<Mode, string> = {
-  mock: "1つの画面で複数人を模擬します（L-06で実装）。",
-  device: "各自の端末から同じ部屋へ参加します（L-08で実装）。",
-};
+  let mode: Mode = $state("mock");
+
+  const MODE_DESCRIPTIONS: Record<Mode, string> = {
+    mock: "1つの画面で複数人を模擬します（L-06で実装）。",
+    device: "各自の端末から同じ部屋へ参加します（L-08で実装）。",
+  };
+
+  const ACTION_MESSAGES: Record<ActionErrorCode, string> = {
+    AUDIO_UNAVAILABLE: "音声を利用できません",
+    CONFIG_INCOMPLETE: "設定が不足しています",
+    CONFIG_INVALID: "設定が不正です",
+    DISPOSED: "接続を終了しました",
+    INVALID_PHASE: "今の段階では操作できません",
+    NOT_ENOUGH_PLAYERS: "参加者が足りません",
+    NOT_HOST: "ホスト権限がありません",
+    NOT_READY: "全員の準備ができていません",
+    ROOM_FULL: "部屋が満員です",
+  };
+
+  function describeResult(result: ActionResult): string {
+    if (result.ok) {
+      return "成功しました（テスト表示）";
+    }
+    return `${ACTION_MESSAGES[result.error]}（${result.error}）`;
+  }
+
+  async function runAction(action: FixtureAction) {
+    const result = await client.actions[action]();
+    actionMessage = describeResult(result);
+  }
+
+  onMount(() => {
+    const stop = client.subscribe((next) => {
+      view = next;
+    });
+    return () => {
+      stop();
+      client.dispose();
+    };
+  });
 </script>
 
 <svelte:head>
@@ -23,6 +70,11 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
 
 <header class="app-header">
   <h1>MorseRhythm 仮UI</h1>
+
+  {#if view.isTestFixture}
+    <p class="test-banner" role="note">テスト表示（実データではありません）</p>
+  {/if}
+
   <p class="connection">接続: 未接続（L-08で実装）</p>
 
   <fieldset class="mode">
@@ -37,12 +89,18 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
     </label>
   </fieldset>
   <p class="mode-description">{MODE_DESCRIPTIONS[mode]}</p>
+
+  {#if actionMessage}
+    <p aria-live="polite" class="action-message" role="status">
+      {actionMessage}
+    </p>
+  {/if}
 </header>
 
 <main>
-  <HostPanel />
-  <ParticipantPanel />
-  <DiagnosticsPanel />
+  <HostPanel {view} onAction={runAction} />
+  <ParticipantPanel {view} />
+  <DiagnosticsPanel {view} />
 </main>
 
 <section aria-labelledby="status-heading" class="status">
@@ -77,7 +135,7 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
 
 <footer class="app-footer">
   <p>
-    この画面はロジック層を確認するための仮UIです。表示はテキスト・ボタン・表だけで、得点やHPの値はまだ表示しません。
+    この画面はロジック層を確認するための仮UIです。表示はテキスト・ボタン・表だけで、値はテスト表示です。
   </p>
 </footer>
 
@@ -114,6 +172,16 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
     font-size: 1.5rem;
   }
 
+  .test-banner {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border: 1px solid #f59e0b;
+    border-radius: 8px;
+    background: #fef3c7;
+    color: #92400e;
+    font-weight: 700;
+  }
+
   .connection {
     margin: 0 0 16px;
     padding: 8px 12px;
@@ -138,8 +206,17 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
   }
 
   .mode-description {
-    margin: 0 0 16px;
+    margin: 0 0 12px;
     color: #57534e;
+  }
+
+  .action-message {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border: 1px solid #93c5fd;
+    border-radius: 8px;
+    background: #eff6ff;
+    color: #1e3a8a;
   }
 
   :global(main) {
@@ -163,6 +240,17 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
     font-size: 1.125rem;
   }
 
+  :global(.test-badge) {
+    margin-left: 8px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 0.75rem;
+    font-weight: 600;
+    vertical-align: middle;
+  }
+
   :global(.panel-status) {
     margin: 0 0 12px;
     color: #57534e;
@@ -171,6 +259,7 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
   :global(.actions) {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
     margin: 0 0 8px;
   }
@@ -183,6 +272,17 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
     color: #78716c;
     font: inherit;
     cursor: not-allowed;
+  }
+
+  :global(.actions button:enabled) {
+    border-color: #1d4ed8;
+    background: #1d4ed8;
+    color: #fff;
+    cursor: pointer;
+  }
+
+  :global(.actions button:enabled:hover) {
+    background: #1e40af;
   }
 
   :global(.press-button) {
@@ -203,6 +303,13 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
     font-size: 0.9375rem;
   }
 
+  :global(.panel-section caption) {
+    margin-bottom: 6px;
+    color: #57534e;
+    font-size: 0.875rem;
+    text-align: left;
+  }
+
   :global(.panel-section th),
   :global(.panel-section td) {
     padding: 6px 8px;
@@ -217,18 +324,12 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
     color: #57534e;
   }
 
-  :global(.panel-section caption) {
-    margin-bottom: 6px;
-    color: #57534e;
-    font-size: 0.875rem;
-    text-align: left;
-  }
-
   :global(.unimplemented) {
     color: #78716c;
   }
 
   .status {
+    max-width: 960px;
     margin: 16px auto;
     padding: 16px;
     border: 1px solid #d6d3d1;

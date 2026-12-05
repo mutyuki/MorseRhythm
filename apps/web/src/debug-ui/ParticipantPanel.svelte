@@ -1,10 +1,17 @@
 <script lang="ts">
-  // 表示のみのコンポーネント。状態は持たない。
+  import type { GameView } from "@morse/application";
+
+  let { view }: { view: GameView } = $props();
 </script>
 
 <section aria-labelledby="participant-heading" class="panel-section">
-  <h2 class="panel-heading" id="participant-heading">参加者</h2>
-  <p class="panel-status">部屋: 未参加（L-06で参加できます）</p>
+  <h2 class="panel-heading" id="participant-heading">
+    参加者
+    {#if view.isTestFixture}<span class="test-badge">テスト表示</span>{/if}
+  </h2>
+  <p class="panel-status">
+    部屋: {view.roomId ?? "未参加（L-06で参加できます）"}
+  </p>
 
   <div class="actions">
     <label>
@@ -31,8 +38,9 @@
   </div>
 
   <table>
-    <caption>参加者の表示（未実装の項目は—）</caption>
+    <caption>参加者の表示（fixture のテスト値）</caption>
     <tbody>
+      <tr><th scope="row">自分のID</th><td>{view.selfPlayerId ?? "—"}</td></tr>
       <tr><th scope="row">現在のお題</th><td>—</td></tr>
       <tr><th scope="row">お手本 / 入力</th><td class="unimplemented">未実装（L-07）</td></tr>
       <tr><th scope="row">正解リズムバー</th><td class="unimplemented">未実装（L-07）</td></tr>

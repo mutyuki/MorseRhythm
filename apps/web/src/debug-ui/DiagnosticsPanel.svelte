@@ -1,19 +1,26 @@
 <script lang="ts">
-  // 表示のみのコンポーネント。状態は持たない。
+  import type { GameView } from "@morse/application";
+
+  let { view }: { view: GameView } = $props();
 </script>
 
 <section aria-labelledby="diagnostics-heading" class="panel-section">
-  <h2 class="panel-heading" id="diagnostics-heading">診断</h2>
-  <p class="panel-status">サーバー未接続のため、診断値はまだありません（L-08以降）。</p>
+  <h2 class="panel-heading" id="diagnostics-heading">
+    診断
+    {#if view.isTestFixture}<span class="test-badge">テスト表示</span>{/if}
+  </h2>
+  <p class="panel-status">
+    接続: {view.connection}（実通信はL-08で実装）
+  </p>
 
   <table>
-    <caption>診断の表示（未実装の項目は—）</caption>
+    <caption>診断の表示（fixture のテスト値）</caption>
     <tbody>
       <tr><th scope="row">設定版</th><td>—</td></tr>
-      <tr><th scope="row">対象者と除外者</th><td>—</td></tr>
+      <tr><th scope="row">対象者と除外者</th><td>{view.players.length}人 / 除外0人</td></tr>
       <tr><th scope="row">同期標本</th><td>—</td></tr>
-      <tr><th scope="row">推定誤差</th><td>—</td></tr>
-      <tr><th scope="row">時刻表</th><td>—</td></tr>
+      <tr><th scope="row">推定誤差</th><td>{view.diagnostics.clockOffsetMs ?? "—"}</td></tr>
+      <tr><th scope="row">時刻表</th><td>{view.timing.nowServerMonoMs} ms（テスト時計）</td></tr>
       <tr><th scope="row">提出期限</th><td>—</td></tr>
       <tr><th scope="row">確定ID</th><td>—</td></tr>
       <tr><th scope="row">エラー</th><td>—</td></tr>
