@@ -3,7 +3,7 @@ id: T34
 title: "/ws の操作応答と部屋コードを一本化する"
 status: 未着手
 depends_on: none
-issue: ""
+issue: "#63 https://github.com/mutyuki/MorseRhythm/issues/63"
 assignee: ""
 ---
 
