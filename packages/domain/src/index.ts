@@ -6,6 +6,14 @@ export type {
 } from "./accompaniment/accompaniment-plan.js";
 export { ACCOMPANIMENT_BEAT_ROLES } from "./accompaniment/accompaniment-plan.js";
 export type {
+  BattleConfigSnapshot,
+  BattleConfigSnapshotResult,
+} from "./config/snapshot.js";
+export {
+  BATTLE_CONFIG_SNAPSHOT_VERSION,
+  createBattleConfigSnapshot,
+} from "./config/snapshot.js";
+export type {
   BattleConfig,
   BattleConfigError,
   BattleConfigErrorCode,
