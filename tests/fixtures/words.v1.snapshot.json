@@ -1,0 +1,19 @@
+{
+  "contentVersion": "words.v1",
+  "counts": {
+    "total": 200,
+    "easy": 120,
+    "normal": 80
+  },
+  "frames": {
+    "32": 120,
+    "48": 80
+  },
+  "firstId": "w001",
+  "lastId": "w200",
+  "unitsRange": {
+    "min": 9,
+    "max": 47
+  },
+  "idsAllSequential": true
+}

@@ -1,0 +1,2007 @@
+{
+  "contentVersion": "words.v1",
+  "updated": "2026-12-05",
+  "derivedNote": "units/notes/frameUnits/morse are derived values for review; implementation recomputes them and must match",
+  "words": [
+    {
+      "id": "w001",
+      "text": "葉",
+      "reading": "は",
+      "difficulty": "easy",
+      "units": 9,
+      "notes": 4,
+      "frameUnits": 32,
+      "morse": "-..."
+    },
+    {
+      "id": "w002",
+      "text": "血",
+      "reading": "ち",
+      "difficulty": "easy",
+      "units": 9,
+      "notes": 4,
+      "frameUnits": 32,
+      "morse": "..-."
+    },
+    {
+      "id": "w003",
+      "text": "村",
+      "reading": "むら",
+      "difficulty": "easy",
+      "units": 11,
+      "notes": 4,
+      "frameUnits": 32,
+      "morse": "-..."
+    },
+    {
+      "id": "w004",
+      "text": "読む",
+      "reading": "よむ",
+      "difficulty": "easy",
+      "units": 13,
+      "notes": 3,
+      "frameUnits": 32,
+      "morse": "---"
+    },
+    {
+      "id": "w005",
+      "text": "部屋",
+      "reading": "へや",
+      "difficulty": "easy",
+      "units": 13,
+      "notes": 4,
+      "frameUnits": 32,
+      "morse": "..--"
+    },
+    {
+      "id": "w006",
+      "text": "目",
+      "reading": "め",
+      "difficulty": "easy",
+      "units": 13,
+      "notes": 5,
+      "frameUnits": 32,
+      "morse": "-...-"
+    },
+    {
+      "id": "w007",
+      "text": "手",
+      "reading": "て",
+      "difficulty": "easy",
+      "units": 15,
+      "notes": 5,
+      "frameUnits": 32,
+      "morse": ".-.--"
+    },
+    {
+      "id": "w008",
+      "text": "棚",
+      "reading": "たな",
+      "difficulty": "easy",
+      "units": 15,
+      "notes": 5,
+      "frameUnits": 32,
+      "morse": "-..-."
+    },
+    {
+      "id": "w009",
+      "text": "歌",
+      "reading": "うた",
+      "difficulty": "easy",
+      "units": 15,
+      "notes": 5,
+      "frameUnits": 32,
+      "morse": "..--."
+    },
+    {
+      "id": "w010",
+      "text": "火",
+      "reading": "ひ",
+      "difficulty": "easy",
+      "units": 15,
+      "notes": 5,
+      "frameUnits": 32,
+      "morse": "--..-"
+    },
+    {
+      "id": "w011",
+      "text": "犬",
+      "reading": "いぬ",
+      "difficulty": "easy",
+      "units": 15,
+      "notes": 6,
+      "frameUnits": 32,
+      "morse": ".-...."
+    },
+    {
+      "id": "w012",
+      "text": "飲む",
+      "reading": "のむ",
+      "difficulty": "easy",
+      "units": 17,
+      "notes": 5,
+      "frameUnits": 32,
+      "morse": "..---"
+    },
+    {
+      "id": "w013",
+      "text": "貝",
+      "reading": "かい",
+      "difficulty": "easy",
+      "units": 17,
+      "notes": 6,
+      "frameUnits": 32,
+      "morse": ".-...-"
+    },
+    {
+      "id": "w014",
+      "text": "鍋",
+      "reading": "なべ",
+      "difficulty": "easy",
+      "units": 17,
+      "notes": 6,
+      "frameUnits": 32,
+      "morse": ".-...."
+    },
+    {
+      "id": "w015",
+      "text": "色",
+      "reading": "いろ",
+      "difficulty": "easy",
+      "units": 19,
+      "notes": 6,
+      "frameUnits": 32,
+      "morse": ".-.-.-"
+    },
+    {
+      "id": "w016",
+      "text": "壁",
+      "reading": "かべ",
+      "difficulty": "easy",
+      "units": 19,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": ".-....."
+    },
+    {
+      "id": "w017",
+      "text": "花",
+      "reading": "はな",
+      "difficulty": "easy",
+      "units": 19,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": "-....-."
+    },
+    {
+      "id": "w018",
+      "text": "池",
+      "reading": "いけ",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 6,
+      "frameUnits": 32,
+      "morse": ".--.--"
+    },
+    {
+      "id": "w019",
+      "text": "種",
+      "reading": "たね",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 6,
+      "frameUnits": 32,
+      "morse": "-.--.-"
+    },
+    {
+      "id": "w020",
+      "text": "竹",
+      "reading": "たけ",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 6,
+      "frameUnits": 32,
+      "morse": "-.-.--"
+    },
+    {
+      "id": "w021",
+      "text": "虫",
+      "reading": "むし",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 6,
+      "frameUnits": 32,
+      "morse": "---.-."
+    },
+    {
+      "id": "w022",
+      "text": "虎",
+      "reading": "とら",
+      "difficulty": "easy",
+      "units": 19,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "..-....."
+    },
+    {
+      "id": "w023",
+      "text": "夏",
+      "reading": "なつ",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": ".-..--."
+    },
+    {
+      "id": "w024",
+      "text": "川",
+      "reading": "かわ",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": ".-..-.-"
+    },
+    {
+      "id": "w025",
+      "text": "栗",
+      "reading": "くり",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": "...---."
+    },
+    {
+      "id": "w026",
+      "text": "空",
+      "reading": "そら",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": "---...."
+    },
+    {
+      "id": "w027",
+      "text": "茶",
+      "reading": "ちゃ",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": "..-..--"
+    },
+    {
+      "id": "w028",
+      "text": "馬",
+      "reading": "うま",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": "..--..-"
+    },
+    {
+      "id": "w029",
+      "text": "口",
+      "reading": "くち",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "...-..-."
+    },
+    {
+      "id": "w030",
+      "text": "地下",
+      "reading": "ちか",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "..-..-.."
+    },
+    {
+      "id": "w031",
+      "text": "塔",
+      "reading": "とう",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "..-....-"
+    },
+    {
+      "id": "w032",
+      "text": "書く",
+      "reading": "かく",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": ".-.....-"
+    },
+    {
+      "id": "w033",
+      "text": "母",
+      "reading": "はは",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-...-..."
+    },
+    {
+      "id": "w034",
+      "text": "父",
+      "reading": "ちち",
+      "difficulty": "easy",
+      "units": 21,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "..-...-."
+    },
+    {
+      "id": "w035",
+      "text": "山",
+      "reading": "やま",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": ".---..-"
+    },
+    {
+      "id": "w036",
+      "text": "庭",
+      "reading": "にわ",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": "-.-.-.-"
+    },
+    {
+      "id": "w037",
+      "text": "石",
+      "reading": "いし",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": ".---.-."
+    },
+    {
+      "id": "w038",
+      "text": "土",
+      "reading": "つち",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": ".--...-."
+    },
+    {
+      "id": "w039",
+      "text": "服",
+      "reading": "ふく",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "--.....-"
+    },
+    {
+      "id": "w040",
+      "text": "本",
+      "reading": "ほん",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-...-.-."
+    },
+    {
+      "id": "w041",
+      "text": "梅",
+      "reading": "うめ",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "..--...-"
+    },
+    {
+      "id": "w042",
+      "text": "波",
+      "reading": "なみ",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": ".-...-.-"
+    },
+    {
+      "id": "w043",
+      "text": "海",
+      "reading": "うみ",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "..-..-.-"
+    },
+    {
+      "id": "w044",
+      "text": "熊",
+      "reading": "くま",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "...--..-"
+    },
+    {
+      "id": "w045",
+      "text": "町",
+      "reading": "まち",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-..-..-."
+    },
+    {
+      "id": "w046",
+      "text": "皿",
+      "reading": "さら",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-.-.-..."
+    },
+    {
+      "id": "w047",
+      "text": "靴",
+      "reading": "くつ",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "...-.--."
+    },
+    {
+      "id": "w048",
+      "text": "鳥",
+      "reading": "とり",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "..-..--."
+    },
+    {
+      "id": "w049",
+      "text": "黒",
+      "reading": "くろ",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "...-.-.-"
+    },
+    {
+      "id": "w050",
+      "text": "夜",
+      "reading": "よる",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": "---.--."
+    },
+    {
+      "id": "w051",
+      "text": "屋根",
+      "reading": "やね",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": ".----.-"
+    },
+    {
+      "id": "w052",
+      "text": "椅子",
+      "reading": "いす",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": ".----.-"
+    },
+    {
+      "id": "w053",
+      "text": "顔",
+      "reading": "かお",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": ".-...-..."
+    },
+    {
+      "id": "w054",
+      "text": "鳩",
+      "reading": "はと",
+      "difficulty": "easy",
+      "units": 23,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-.....-.."
+    },
+    {
+      "id": "w055",
+      "text": "叩く",
+      "reading": "たたく",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-.-....-"
+    },
+    {
+      "id": "w056",
+      "text": "星",
+      "reading": "ほし",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-..--.-."
+    },
+    {
+      "id": "w057",
+      "text": "梨",
+      "reading": "なし",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": ".-.--.-."
+    },
+    {
+      "id": "w058",
+      "text": "森",
+      "reading": "もり",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-..-.--."
+    },
+    {
+      "id": "w059",
+      "text": "歌う",
+      "reading": "うたう",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "..--...-"
+    },
+    {
+      "id": "w060",
+      "text": "牛",
+      "reading": "うし",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "..---.-."
+    },
+    {
+      "id": "w061",
+      "text": "蛇",
+      "reading": "へび",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": ".--..-.."
+    },
+    {
+      "id": "w062",
+      "text": "鐘",
+      "reading": "かね",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": ".-..--.-"
+    },
+    {
+      "id": "w063",
+      "text": "霧",
+      "reading": "きり",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-.-..--."
+    },
+    {
+      "id": "w064",
+      "text": "高い",
+      "reading": "たかい",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-..-...-"
+    },
+    {
+      "id": "w065",
+      "text": "鳴る",
+      "reading": "なる",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": ".-.-.--."
+    },
+    {
+      "id": "w066",
+      "text": "弱い",
+      "reading": "よわい",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 7,
+      "frameUnits": 32,
+      "morse": "---.-.-"
+    },
+    {
+      "id": "w067",
+      "text": "亀",
+      "reading": "かめ",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": ".-..-...-"
+    },
+    {
+      "id": "w068",
+      "text": "僕",
+      "reading": "ぼく",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-.......-"
+    },
+    {
+      "id": "w069",
+      "text": "暗い",
+      "reading": "くらい",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "...-....-"
+    },
+    {
+      "id": "w070",
+      "text": "柿",
+      "reading": "かき",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": ".-..-.-.."
+    },
+    {
+      "id": "w071",
+      "text": "聞く",
+      "reading": "きく",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-.-.....-"
+    },
+    {
+      "id": "w072",
+      "text": "道",
+      "reading": "みち",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "..-.-..-."
+    },
+    {
+      "id": "w073",
+      "text": "雲",
+      "reading": "くも",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "...--..-."
+    },
+    {
+      "id": "w074",
+      "text": "餅",
+      "reading": "もち",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-..-...-."
+    },
+    {
+      "id": "w075",
+      "text": "砂",
+      "reading": "すな",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "---.-.-."
+    },
+    {
+      "id": "w076",
+      "text": "祖父",
+      "reading": "そふ",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "---.--.."
+    },
+    {
+      "id": "w077",
+      "text": "箱",
+      "reading": "はこ",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-...----"
+    },
+    {
+      "id": "w078",
+      "text": "船",
+      "reading": "ふね",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "--..--.-"
+    },
+    {
+      "id": "w079",
+      "text": "茄子",
+      "reading": "なす",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": ".-.---.-"
+    },
+    {
+      "id": "w080",
+      "text": "十",
+      "reading": "とお",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": "..-...-..."
+    },
+    {
+      "id": "w081",
+      "text": "音",
+      "reading": "おと",
+      "difficulty": "easy",
+      "units": 25,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": ".-.....-.."
+    },
+    {
+      "id": "w082",
+      "text": "傘",
+      "reading": "かさ",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": ".-..-.-.-"
+    },
+    {
+      "id": "w083",
+      "text": "春",
+      "reading": "はる",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-...-.--."
+    },
+    {
+      "id": "w084",
+      "text": "月",
+      "reading": "つき",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": ".--.-.-.."
+    },
+    {
+      "id": "w085",
+      "text": "橋",
+      "reading": "はし",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-...--.-."
+    },
+    {
+      "id": "w086",
+      "text": "笑う",
+      "reading": "わらう",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-.-.....-"
+    },
+    {
+      "id": "w087",
+      "text": "草",
+      "reading": "くさ",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "...--.-.-"
+    },
+    {
+      "id": "w088",
+      "text": "豆",
+      "reading": "まめ",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-..--...-"
+    },
+    {
+      "id": "w089",
+      "text": "鹿",
+      "reading": "しか",
+      "difficulty": "easy",
+      "units": 27,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "--.-..-.."
+    },
+    {
+      "id": "w090",
+      "text": "強い",
+      "reading": "つよい",
+      "difficulty": "easy",
+      "units": 29,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": ".--.--.-"
+    },
+    {
+      "id": "w091",
+      "text": "冬",
+      "reading": "ふゆ",
+      "difficulty": "easy",
+      "units": 29,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "--..-..--"
+    },
+    {
+      "id": "w092",
+      "text": "島",
+      "reading": "しま",
+      "difficulty": "easy",
+      "units": 29,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "--.-.-..-"
+    },
+    {
+      "id": "w093",
+      "text": "早い",
+      "reading": "はやい",
+      "difficulty": "easy",
+      "units": 29,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-....--.-"
+    },
+    {
+      "id": "w094",
+      "text": "白",
+      "reading": "しろ",
+      "difficulty": "easy",
+      "units": 29,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "--.-..-.-"
+    },
+    {
+      "id": "w095",
+      "text": "祖母",
+      "reading": "そぼ",
+      "difficulty": "easy",
+      "units": 29,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "---.-...."
+    },
+    {
+      "id": "w096",
+      "text": "象",
+      "reading": "ぞう",
+      "difficulty": "easy",
+      "units": 29,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "---.....-"
+    },
+    {
+      "id": "w097",
+      "text": "赤",
+      "reading": "あか",
+      "difficulty": "easy",
+      "units": 29,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "--.--.-.."
+    },
+    {
+      "id": "w098",
+      "text": "太鼓",
+      "reading": "たいこ",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-..-----"
+    },
+    {
+      "id": "w099",
+      "text": "煙",
+      "reading": "けむり",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "-.-----."
+    },
+    {
+      "id": "w100",
+      "text": "猫",
+      "reading": "ねこ",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 8,
+      "frameUnits": 32,
+      "morse": "--.-----"
+    },
+    {
+      "id": "w101",
+      "text": "塩",
+      "reading": "しお",
+      "difficulty": "easy",
+      "units": 29,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": "--.-..-..."
+    },
+    {
+      "id": "w102",
+      "text": "桃",
+      "reading": "もも",
+      "difficulty": "easy",
+      "units": 29,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": "-..-.-..-."
+    },
+    {
+      "id": "w103",
+      "text": "耳",
+      "reading": "みみ",
+      "difficulty": "easy",
+      "units": 29,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": "..-.-..-.-"
+    },
+    {
+      "id": "w104",
+      "text": "今朝",
+      "reading": "けさ",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-.---.-.-"
+    },
+    {
+      "id": "w105",
+      "text": "兄",
+      "reading": "あに",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "--.---.-."
+    },
+    {
+      "id": "w106",
+      "text": "六つ",
+      "reading": "むっつ",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-.--..--."
+    },
+    {
+      "id": "w107",
+      "text": "笛",
+      "reading": "ふえ",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "--..-.---"
+    },
+    {
+      "id": "w108",
+      "text": "米",
+      "reading": "こめ",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 9,
+      "frameUnits": 32,
+      "morse": "-----...-"
+    },
+    {
+      "id": "w109",
+      "text": "七つ",
+      "reading": "ななつ",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": ".-..-..--."
+    },
+    {
+      "id": "w110",
+      "text": "夢",
+      "reading": "ゆめ",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": "-..---...-"
+    },
+    {
+      "id": "w111",
+      "text": "店",
+      "reading": "みせ",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": "..-.-.---."
+    },
+    {
+      "id": "w112",
+      "text": "深い",
+      "reading": "ふかい",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": "--...-...-"
+    },
+    {
+      "id": "w113",
+      "text": "見る",
+      "reading": "みる",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": "..-.--.--."
+    },
+    {
+      "id": "w114",
+      "text": "雪",
+      "reading": "ゆき",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": "-..---.-.."
+    },
+    {
+      "id": "w115",
+      "text": "青",
+      "reading": "あお",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": "--.--.-..."
+    },
+    {
+      "id": "w116",
+      "text": "飯",
+      "reading": "めし",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 10,
+      "frameUnits": 32,
+      "morse": "-...---.-."
+    },
+    {
+      "id": "w117",
+      "text": "枕",
+      "reading": "まくら",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 11,
+      "frameUnits": 32,
+      "morse": "-..-...-..."
+    },
+    {
+      "id": "w118",
+      "text": "窓",
+      "reading": "まど",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 11,
+      "frameUnits": 32,
+      "morse": "-..-..-...."
+    },
+    {
+      "id": "w119",
+      "text": "鍵",
+      "reading": "かぎ",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 11,
+      "frameUnits": 32,
+      "morse": ".-..-.-...."
+    },
+    {
+      "id": "w120",
+      "text": "飛ぶ",
+      "reading": "とぶ",
+      "difficulty": "easy",
+      "units": 31,
+      "notes": 11,
+      "frameUnits": 32,
+      "morse": "..-..--...."
+    },
+    {
+      "id": "w121",
+      "text": "姉",
+      "reading": "あね",
+      "difficulty": "normal",
+      "units": 33,
+      "notes": 9,
+      "frameUnits": 48,
+      "morse": "--.----.-"
+    },
+    {
+      "id": "w122",
+      "text": "今日",
+      "reading": "きょう",
+      "difficulty": "normal",
+      "units": 33,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "-.-..--..-"
+    },
+    {
+      "id": "w123",
+      "text": "昼",
+      "reading": "ひる",
+      "difficulty": "normal",
+      "units": 33,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "--..--.--."
+    },
+    {
+      "id": "w124",
+      "text": "猿",
+      "reading": "さる",
+      "difficulty": "normal",
+      "units": 33,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "-.-.--.--."
+    },
+    {
+      "id": "w125",
+      "text": "秋",
+      "reading": "あき",
+      "difficulty": "normal",
+      "units": 33,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "--.---.-.."
+    },
+    {
+      "id": "w126",
+      "text": "雨",
+      "reading": "あめ",
+      "difficulty": "normal",
+      "units": 33,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "--.---...-"
+    },
+    {
+      "id": "w127",
+      "text": "食べる",
+      "reading": "たべる",
+      "difficulty": "normal",
+      "units": 33,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "-....-.--."
+    },
+    {
+      "id": "w128",
+      "text": "駅",
+      "reading": "えき",
+      "difficulty": "normal",
+      "units": 33,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "-.----.-.."
+    },
+    {
+      "id": "w129",
+      "text": "声",
+      "reading": "こえ",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 9,
+      "frameUnits": 48,
+      "morse": "-----.---"
+    },
+    {
+      "id": "w130",
+      "text": "風",
+      "reading": "かぜ",
+      "difficulty": "normal",
+      "units": 33,
+      "notes": 11,
+      "frameUnits": 48,
+      "morse": ".-...---..."
+    },
+    {
+      "id": "w131",
+      "text": "寿司",
+      "reading": "すし",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "---.---.-."
+    },
+    {
+      "id": "w132",
+      "text": "朝",
+      "reading": "あさ",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "--.---.-.-"
+    },
+    {
+      "id": "w133",
+      "text": "私",
+      "reading": "わたし",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "-.--.--.-."
+    },
+    {
+      "id": "w134",
+      "text": "綺麗",
+      "reading": "きれい",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "-.-..---.-"
+    },
+    {
+      "id": "w135",
+      "text": "足",
+      "reading": "あし",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": "--.----.-."
+    },
+    {
+      "id": "w136",
+      "text": "野菜",
+      "reading": "やさい",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 10,
+      "frameUnits": 48,
+      "morse": ".---.-.-.-"
+    },
+    {
+      "id": "w137",
+      "text": "地図",
+      "reading": "ちず",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 11,
+      "frameUnits": 48,
+      "morse": "..-.---.-.."
+    },
+    {
+      "id": "w138",
+      "text": "時計",
+      "reading": "とけい",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 11,
+      "frameUnits": 48,
+      "morse": "..-..-.--.-"
+    },
+    {
+      "id": "w139",
+      "text": "市場",
+      "reading": "いちば",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": ".-..-.-....."
+    },
+    {
+      "id": "w140",
+      "text": "桜",
+      "reading": "さくら",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "-.-.-...-..."
+    },
+    {
+      "id": "w141",
+      "text": "豆腐",
+      "reading": "とうふ",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "..-....---.."
+    },
+    {
+      "id": "w142",
+      "text": "台風",
+      "reading": "たいふう",
+      "difficulty": "normal",
+      "units": 37,
+      "notes": 11,
+      "frameUnits": 48,
+      "morse": "-..---....-"
+    },
+    {
+      "id": "w143",
+      "text": "広い",
+      "reading": "ひろい",
+      "difficulty": "normal",
+      "units": 37,
+      "notes": 11,
+      "frameUnits": 48,
+      "morse": "--..-.-.-.-"
+    },
+    {
+      "id": "w144",
+      "text": "財布",
+      "reading": "さいふ",
+      "difficulty": "normal",
+      "units": 37,
+      "notes": 11,
+      "frameUnits": 48,
+      "morse": "-.-.-.---.."
+    },
+    {
+      "id": "w145",
+      "text": "大人",
+      "reading": "おとな",
+      "difficulty": "normal",
+      "units": 35,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": ".-.....-...-."
+    },
+    {
+      "id": "w146",
+      "text": "昨日",
+      "reading": "きのう",
+      "difficulty": "normal",
+      "units": 37,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "-.-....--..-"
+    },
+    {
+      "id": "w147",
+      "text": "毛布",
+      "reading": "もうふ",
+      "difficulty": "normal",
+      "units": 37,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "-..-...---.."
+    },
+    {
+      "id": "w148",
+      "text": "涙",
+      "reading": "なみだ",
+      "difficulty": "normal",
+      "units": 37,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": ".-...-.--..."
+    },
+    {
+      "id": "w149",
+      "text": "袋",
+      "reading": "ふくろ",
+      "difficulty": "normal",
+      "units": 37,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "--.....-.-.-"
+    },
+    {
+      "id": "w150",
+      "text": "魚",
+      "reading": "さかな",
+      "difficulty": "normal",
+      "units": 37,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "-.-.-.-...-."
+    },
+    {
+      "id": "w151",
+      "text": "頭",
+      "reading": "あたま",
+      "difficulty": "normal",
+      "units": 39,
+      "notes": 11,
+      "frameUnits": 48,
+      "morse": "--.---.-..-"
+    },
+    {
+      "id": "w152",
+      "text": "お寺",
+      "reading": "おてら",
+      "difficulty": "normal",
+      "units": 37,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": ".-....-.--..."
+    },
+    {
+      "id": "w153",
+      "text": "港",
+      "reading": "みなと",
+      "difficulty": "normal",
+      "units": 37,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": "..-.-.-...-.."
+    },
+    {
+      "id": "w154",
+      "text": "光",
+      "reading": "ひかり",
+      "difficulty": "normal",
+      "units": 39,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "--..-.-..--."
+    },
+    {
+      "id": "w155",
+      "text": "指",
+      "reading": "ゆび",
+      "difficulty": "normal",
+      "units": 39,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "-..----..-.."
+    },
+    {
+      "id": "w156",
+      "text": "林",
+      "reading": "はやし",
+      "difficulty": "normal",
+      "units": 39,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "-....----.-."
+    },
+    {
+      "id": "w157",
+      "text": "水",
+      "reading": "みず",
+      "difficulty": "normal",
+      "units": 39,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "..-.----.-.."
+    },
+    {
+      "id": "w158",
+      "text": "話す",
+      "reading": "はなす",
+      "difficulty": "normal",
+      "units": 39,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "-....-.---.-"
+    },
+    {
+      "id": "w159",
+      "text": "リズム",
+      "reading": "りずむ",
+      "difficulty": "normal",
+      "units": 41,
+      "notes": 11,
+      "frameUnits": 48,
+      "morse": "--.---.-..-"
+    },
+    {
+      "id": "w160",
+      "text": "和音",
+      "reading": "わおん",
+      "difficulty": "normal",
+      "units": 39,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": "-.-.-....-.-."
+    },
+    {
+      "id": "w161",
+      "text": "皆",
+      "reading": "みんな",
+      "difficulty": "normal",
+      "units": 39,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": "..-.-.-.-..-."
+    },
+    {
+      "id": "w162",
+      "text": "砂糖",
+      "reading": "さとう",
+      "difficulty": "normal",
+      "units": 39,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": "-.-.-..-....-"
+    },
+    {
+      "id": "w163",
+      "text": "味",
+      "reading": "あじ",
+      "difficulty": "normal",
+      "units": 41,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "--.----.-..."
+    },
+    {
+      "id": "w164",
+      "text": "晴れる",
+      "reading": "はれる",
+      "difficulty": "normal",
+      "units": 41,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "-...----.--."
+    },
+    {
+      "id": "w165",
+      "text": "氷",
+      "reading": "こおり",
+      "difficulty": "normal",
+      "units": 41,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "----.-...--."
+    },
+    {
+      "id": "w166",
+      "text": "学ぶ",
+      "reading": "まなぶ",
+      "difficulty": "normal",
+      "units": 41,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": "-..-.-.--...."
+    },
+    {
+      "id": "w167",
+      "text": "帽子",
+      "reading": "ぼうし",
+      "difficulty": "normal",
+      "units": 41,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": "-......---.-."
+    },
+    {
+      "id": "w168",
+      "text": "車",
+      "reading": "くるま",
+      "difficulty": "normal",
+      "units": 41,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": "...--.--.-..-"
+    },
+    {
+      "id": "w169",
+      "text": "卵",
+      "reading": "たまご",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "-.-..-----.."
+    },
+    {
+      "id": "w170",
+      "text": "明日",
+      "reading": "あした",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "--.----.-.-."
+    },
+    {
+      "id": "w171",
+      "text": "鈴",
+      "reading": "すず",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "---.----.-.."
+    },
+    {
+      "id": "w172",
+      "text": "布団",
+      "reading": "ふとん",
+      "difficulty": "normal",
+      "units": 41,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": "--....-...-.-."
+    },
+    {
+      "id": "w173",
+      "text": "夕日",
+      "reading": "ゆうひ",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": "-..--..---..-"
+    },
+    {
+      "id": "w174",
+      "text": "机",
+      "reading": "つくえ",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": ".--....--.---"
+    },
+    {
+      "id": "w175",
+      "text": "狐",
+      "reading": "きつね",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": "-.-...--.--.-"
+    },
+    {
+      "id": "w176",
+      "text": "午後",
+      "reading": "ごご",
+      "difficulty": "normal",
+      "units": 45,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "----..----.."
+    },
+    {
+      "id": "w177",
+      "text": "家族",
+      "reading": "かぞく",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": ".-..---......-"
+    },
+    {
+      "id": "w178",
+      "text": "着物",
+      "reading": "きもの",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": "-.-..-..-...--"
+    },
+    {
+      "id": "w179",
+      "text": "花火",
+      "reading": "はなび",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": "-....-.--..-.."
+    },
+    {
+      "id": "w180",
+      "text": "楽しい",
+      "reading": "たのしい",
+      "difficulty": "normal",
+      "units": 45,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": "-...----.-..-"
+    },
+    {
+      "id": "w181",
+      "text": "心",
+      "reading": "こころ",
+      "difficulty": "normal",
+      "units": 47,
+      "notes": 12,
+      "frameUnits": 48,
+      "morse": "--------.-.-"
+    },
+    {
+      "id": "w182",
+      "text": "扉",
+      "reading": "とびら",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 15,
+      "frameUnits": 48,
+      "morse": "..-..--..-....."
+    },
+    {
+      "id": "w183",
+      "text": "鏡",
+      "reading": "かがみ",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 15,
+      "frameUnits": 48,
+      "morse": ".-...-......-.-"
+    },
+    {
+      "id": "w184",
+      "text": "鞄",
+      "reading": "かばん",
+      "difficulty": "normal",
+      "units": 43,
+      "notes": 15,
+      "frameUnits": 48,
+      "morse": ".-..-......-.-."
+    },
+    {
+      "id": "w185",
+      "text": "悲しい",
+      "reading": "かなしい",
+      "difficulty": "normal",
+      "units": 45,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": ".-...-.--.-..-"
+    },
+    {
+      "id": "w186",
+      "text": "来年",
+      "reading": "らいねん",
+      "difficulty": "normal",
+      "units": 45,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": "....---.-.-.-."
+    },
+    {
+      "id": "w187",
+      "text": "毎日",
+      "reading": "まいにち",
+      "difficulty": "normal",
+      "units": 45,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": "-..-.--.-...-."
+    },
+    {
+      "id": "w188",
+      "text": "走る",
+      "reading": "はしる",
+      "difficulty": "normal",
+      "units": 45,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": "-...--.-.-.--."
+    },
+    {
+      "id": "w189",
+      "text": "嬉しい",
+      "reading": "うれしい",
+      "difficulty": "normal",
+      "units": 47,
+      "notes": 13,
+      "frameUnits": 48,
+      "morse": "..------.-..-"
+    },
+    {
+      "id": "w190",
+      "text": "妹",
+      "reading": "いもうと",
+      "difficulty": "normal",
+      "units": 45,
+      "notes": 15,
+      "frameUnits": 48,
+      "morse": ".--..-...-..-.."
+    },
+    {
+      "id": "w191",
+      "text": "起きる",
+      "reading": "おきる",
+      "difficulty": "normal",
+      "units": 45,
+      "notes": 15,
+      "frameUnits": 48,
+      "morse": ".-...-.-..-.--."
+    },
+    {
+      "id": "w192",
+      "text": "会社",
+      "reading": "かいしゃ",
+      "difficulty": "normal",
+      "units": 47,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": ".-...---.-..--"
+    },
+    {
+      "id": "w193",
+      "text": "歩く",
+      "reading": "あるく",
+      "difficulty": "normal",
+      "units": 47,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": "--.---.--....-"
+    },
+    {
+      "id": "w194",
+      "text": "空港",
+      "reading": "くうこう",
+      "difficulty": "normal",
+      "units": 47,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": "...-..-----..-"
+    },
+    {
+      "id": "w195",
+      "text": "試験",
+      "reading": "しけん",
+      "difficulty": "normal",
+      "units": 47,
+      "notes": 14,
+      "frameUnits": 48,
+      "morse": "--.-.-.--.-.-."
+    },
+    {
+      "id": "w196",
+      "text": "天気",
+      "reading": "てんき",
+      "difficulty": "normal",
+      "units": 47,
+      "notes": 15,
+      "frameUnits": 48,
+      "morse": ".-.--.-.-.-.-.."
+    },
+    {
+      "id": "w197",
+      "text": "眼鏡",
+      "reading": "めがね",
+      "difficulty": "normal",
+      "units": 47,
+      "notes": 15,
+      "frameUnits": 48,
+      "morse": "-...-.-....--.-"
+    },
+    {
+      "id": "w198",
+      "text": "階段",
+      "reading": "かいだん",
+      "difficulty": "normal",
+      "units": 47,
+      "notes": 15,
+      "frameUnits": 48,
+      "morse": ".-...--....-.-."
+    },
+    {
+      "id": "w199",
+      "text": "雷",
+      "reading": "かみなり",
+      "difficulty": "normal",
+      "units": 47,
+      "notes": 15,
+      "frameUnits": 48,
+      "morse": ".-....-.-.-.--."
+    },
+    {
+      "id": "w200",
+      "text": "音階",
+      "reading": "おんかい",
+      "difficulty": "normal",
+      "units": 47,
+      "notes": 16,
+      "frameUnits": 48,
+      "morse": ".-....-.-..-...-"
+    }
+  ]
+}

@@ -8,6 +8,7 @@
       "!!**/coverage",
       "!!docs",
       "!!**/*.svelte",
+      "!!**/words.v1.json",
       "!!tests/architecture/fixtures",
       "!!references/prototype",
       "!!pnpm-lock.yaml"
