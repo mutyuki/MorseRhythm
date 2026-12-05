@@ -3,7 +3,7 @@ id: T37
 title: "時計同期・ホスト音声予約・実測診断を接続しローカル HTTPS で1戦を確認する"
 status: 未着手
 depends_on: T36
-issue: ""
+issue: "#69 https://github.com/mutyuki/MorseRhythm/issues/69"
 assignee: ""
 ---
 

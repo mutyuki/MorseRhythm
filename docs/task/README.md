@@ -40,4 +40,4 @@
 | [T34](T34-ws-action-results-and-room-code.md) | /ws の操作応答と部屋コードを一本化する | 未着手 | [#63](https://github.com/mutyuki/MorseRhythm/issues/63) |
 | [T35](T35-round-timing-and-tick-wiring.md) | ラウンドの時刻・締切・フェーズ進行と server-runtime の接続を行う | 未着手 | [#65](https://github.com/mutyuki/MorseRhythm/issues/65) |
 | [T36](T36-real-client-and-ui-mode.md) | 実通信の GameClient を作り仮UIのモード切替と実入力を接続する | 未着手 | [#67](https://github.com/mutyuki/MorseRhythm/issues/67) |
-| [T37](T37-clock-audio-and-local-play.md) | 時計同期・ホスト音声予約・実測診断を接続しローカル HTTPS で1戦を確認する | 未着手 | — |
+| [T37](T37-clock-audio-and-local-play.md) | 時計同期・ホスト音声予約・実測診断を接続しローカル HTTPS で1戦を確認する | 未着手 | [#69](https://github.com/mutyuki/MorseRhythm/issues/69) |
