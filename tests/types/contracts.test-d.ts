@@ -27,6 +27,7 @@ import {
 // GameView に any が混ざらない。
 expectTypeOf<GameView>().not.toBeAny();
 expectTypeOf<GameView["role"]>().toEqualTypeOf<"host" | "participant">();
+expectTypeOf<GameView["isTestFixture"]>().toEqualTypeOf<boolean>();
 expectTypeOf<GameView["round"]>().toEqualTypeOf<RoundView | null>();
 expectTypeOf<GameClient["getSnapshot"]>().returns.toEqualTypeOf<
   Readonly<GameView>

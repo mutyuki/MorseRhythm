@@ -326,6 +326,8 @@ export interface GameView {
   readonly diagnostics: DiagnosticsView;
   readonly epoch: number;
   readonly input: InputView;
+  /** テスト・開発用のfixtureかどうか。trueの画面は実データではないと表示する。 */
+  readonly isTestFixture: boolean;
   readonly phase: BattlePhase;
   readonly players: readonly PlayerView[];
   readonly revision: number;
