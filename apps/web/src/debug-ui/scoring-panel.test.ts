@@ -1,17 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-
-import {
-  createPrototypeCompatibleScoringPolicy,
-  type ScoringResult,
-} from "@morse/application";
+import type { ScoringResult } from "@morse/application";
+import { createPrototypeCompatibleScoringPolicy } from "@morse/application";
 import { createPattern } from "@morse/content";
 import { render } from "svelte/server";
 import { describe, expect, it } from "vitest";
 
 import ScoringPanel from "./ScoringPanel.svelte";
-import { SCORING_SCENARIOS, createScoringTestInputs } from "./test-inputs.js";
+import { createScoringTestInputs, SCORING_SCENARIOS } from "./test-inputs.js";
 
 const DEBUG_UI_DIR = fileURLToPath(new URL(".", import.meta.url));
 const DOMAIN_IMPORT = /@morse\/domain/u;
@@ -143,10 +140,7 @@ describe("テスト入力と採点Policyの対応", () => {
   it("余分な入力はextra件数を表示し、得点は0未満にならない", () => {
     const { scoreOf } = scoreScenario("は");
     const extra = scoreOf("extra");
-    const body = renderPanel(
-      { ok: true, score: extra },
-      "extra"
-    );
+    const body = renderPanel({ ok: true, score: extra }, "extra");
 
     expect(extra.extra).toBe(1);
     expect(extra.score).toBe(75);
