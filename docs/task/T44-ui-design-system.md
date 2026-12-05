@@ -1,10 +1,10 @@
 ---
 id: T44
 title: "UI 共通基盤（色トークン・図形3層・符号スケール・判定フィードバック・席グリッド）を作る"
-status: 未着手
+status: 完了
 depends_on: none
-issue: ""
-assignee: ""
+issue: "#82 https://github.com/mutyuki/MorseRhythm/issues/82"
+assignee: "Issue Developer"
 ---
 
 ## 内容
