@@ -1,0 +1,313 @@
+{
+  "pattern": {
+    "reading": "ねこ",
+    "bpm": 120
+  },
+  "noteCount": 8,
+  "cases": [
+    {
+      "name": "exact",
+      "played": [
+        {
+          "startMs": 0,
+          "durationMs": 375
+        },
+        {
+          "startMs": 500,
+          "durationMs": 375
+        },
+        {
+          "startMs": 1000,
+          "durationMs": 125
+        },
+        {
+          "startMs": 1250,
+          "durationMs": 375
+        },
+        {
+          "startMs": 2000,
+          "durationMs": 375
+        },
+        {
+          "startMs": 2500,
+          "durationMs": 375
+        },
+        {
+          "startMs": 3000,
+          "durationMs": 375
+        },
+        {
+          "startMs": 3500,
+          "durationMs": 375
+        }
+      ],
+      "offsetMs": 0,
+      "expected": {
+        "score": 100,
+        "perfect": 8,
+        "close": 0,
+        "miss": 0,
+        "extra": 0
+      }
+    },
+    {
+      "name": "no-input",
+      "played": [],
+      "offsetMs": 0,
+      "expected": {
+        "score": 0,
+        "perfect": 0,
+        "close": 0,
+        "miss": 8,
+        "extra": 0
+      }
+    },
+    {
+      "name": "missing-one",
+      "played": [
+        {
+          "startMs": 0,
+          "durationMs": 375
+        },
+        {
+          "startMs": 500,
+          "durationMs": 375
+        },
+        {
+          "startMs": 1250,
+          "durationMs": 375
+        },
+        {
+          "startMs": 2000,
+          "durationMs": 375
+        },
+        {
+          "startMs": 2500,
+          "durationMs": 375
+        },
+        {
+          "startMs": 3000,
+          "durationMs": 375
+        },
+        {
+          "startMs": 3500,
+          "durationMs": 375
+        }
+      ],
+      "offsetMs": 0,
+      "expected": {
+        "score": 88,
+        "perfect": 7,
+        "close": 0,
+        "miss": 1,
+        "extra": 0
+      }
+    },
+    {
+      "name": "extra-input",
+      "played": [
+        {
+          "startMs": 0,
+          "durationMs": 375
+        },
+        {
+          "startMs": 500,
+          "durationMs": 375
+        },
+        {
+          "startMs": 1000,
+          "durationMs": 125
+        },
+        {
+          "startMs": 1250,
+          "durationMs": 375
+        },
+        {
+          "startMs": 2000,
+          "durationMs": 375
+        },
+        {
+          "startMs": 2500,
+          "durationMs": 375
+        },
+        {
+          "startMs": 3000,
+          "durationMs": 375
+        },
+        {
+          "startMs": 3500,
+          "durationMs": 375
+        },
+        {
+          "startMs": 3900,
+          "durationMs": 50
+        }
+      ],
+      "offsetMs": 0,
+      "expected": {
+        "score": 88,
+        "perfect": 8,
+        "close": 0,
+        "miss": 0,
+        "extra": 1
+      }
+    },
+    {
+      "name": "too-long",
+      "played": [
+        {
+          "startMs": 0,
+          "durationMs": 525
+        },
+        {
+          "startMs": 500,
+          "durationMs": 525
+        },
+        {
+          "startMs": 1000,
+          "durationMs": 275
+        },
+        {
+          "startMs": 1250,
+          "durationMs": 525
+        },
+        {
+          "startMs": 2000,
+          "durationMs": 525
+        },
+        {
+          "startMs": 2500,
+          "durationMs": 525
+        },
+        {
+          "startMs": 3000,
+          "durationMs": 525
+        },
+        {
+          "startMs": 3500,
+          "durationMs": 525
+        }
+      ],
+      "offsetMs": 0,
+      "expected": {
+        "score": 0,
+        "perfect": 0,
+        "close": 0,
+        "miss": 8,
+        "extra": 0
+      }
+    },
+    {
+      "name": "delayed-with-offset",
+      "played": [
+        {
+          "startMs": 150,
+          "durationMs": 375
+        },
+        {
+          "startMs": 650,
+          "durationMs": 375
+        },
+        {
+          "startMs": 1150,
+          "durationMs": 125
+        },
+        {
+          "startMs": 1400,
+          "durationMs": 375
+        },
+        {
+          "startMs": 2150,
+          "durationMs": 375
+        },
+        {
+          "startMs": 2650,
+          "durationMs": 375
+        },
+        {
+          "startMs": 3150,
+          "durationMs": 375
+        },
+        {
+          "startMs": 3650,
+          "durationMs": 375
+        }
+      ],
+      "offsetMs": 150,
+      "expected": {
+        "score": 100,
+        "perfect": 8,
+        "close": 0,
+        "miss": 0,
+        "extra": 0
+      }
+    },
+    {
+      "name": "delayed-without-offset",
+      "played": [
+        {
+          "startMs": 150,
+          "durationMs": 375
+        },
+        {
+          "startMs": 650,
+          "durationMs": 375
+        },
+        {
+          "startMs": 1150,
+          "durationMs": 125
+        },
+        {
+          "startMs": 1400,
+          "durationMs": 375
+        },
+        {
+          "startMs": 2150,
+          "durationMs": 375
+        },
+        {
+          "startMs": 2650,
+          "durationMs": 375
+        },
+        {
+          "startMs": 3150,
+          "durationMs": 375
+        },
+        {
+          "startMs": 3650,
+          "durationMs": 375
+        }
+      ],
+      "offsetMs": 0,
+      "expected": {
+        "score": 0,
+        "perfect": 0,
+        "close": 0,
+        "miss": 8,
+        "extra": 0
+      }
+    }
+  ],
+  "judges": [
+    {
+      "startErrorMs": 50,
+      "durationErrorMs": -50,
+      "expected": "perfect"
+    },
+    {
+      "startErrorMs": 51,
+      "durationErrorMs": 0,
+      "expected": "close"
+    },
+    {
+      "startErrorMs": -100,
+      "durationErrorMs": 100,
+      "expected": "close"
+    },
+    {
+      "startErrorMs": 0,
+      "durationErrorMs": 101,
+      "expected": "miss"
+    }
+  ]
+}

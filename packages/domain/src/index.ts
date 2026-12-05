@@ -89,14 +89,26 @@ export type {
 } from "./policies/host-disconnected-policy.js";
 export { asHostDisconnectedPolicyId } from "./policies/host-disconnected-policy.js";
 export type {
+  JudgedNote,
+  PlayedNote,
+  ScoreBreakdown,
+  ScoringInput,
   ScoringPolicy,
   ScoringPolicyId,
+  ScoringResult,
+  ScoringVerdict,
+  ScoringWindows,
 } from "./policies/scoring-policy.js";
 export { asScoringPolicyId } from "./policies/scoring-policy.js";
 export {
   createSharedAssignmentPolicy,
   SHARED_ASSIGNMENT_POLICY_ID,
 } from "./policies/shared-assignment-policy.js";
+export {
+  createPrototypeCompatibleScoringPolicy,
+  PROTOTYPE_COMPATIBLE_SCORING_POLICY_ID,
+} from "./scoring/prototype-compatible-policy.js";
+export { scorePerformance } from "./scoring/score-performance.js";
 export type {
   AudioSeconds,
   ClientMonoMs,
