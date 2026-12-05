@@ -1,17 +1,22 @@
 <script lang="ts">
   import type { GameView } from "@morse/application";
 
-  import type { DebugConfigInfo } from "../bootstrap/create-debug-client.js";
+  import type {
+    DebugConfigInfo,
+    DebugSelectionInfo,
+  } from "../bootstrap/create-debug-client.js";
 
   let {
     view,
     config,
+    selection,
     clockNowMs,
     onAdvance,
     onReset,
   }: {
     view: GameView;
     config: DebugConfigInfo;
+    selection: DebugSelectionInfo;
     clockNowMs: number;
     onAdvance: () => void;
     onReset: () => void;
@@ -52,6 +57,37 @@
       <tr><th scope="row">提出期限</th><td>—</td></tr>
       <tr><th scope="row">確定ID</th><td>—</td></tr>
       <tr><th scope="row">エラー</th><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h3 class="panel-heading">出題（読み取り専用）</h3>
+  <p class="hint">
+    seed {selection.seed} / 選択 {selection.words.length} 語（必要 {selection.required}・プール {selection.available}）。出題の変更はできません。
+  </p>
+  {#if selection.error}
+    <p class="error-code">{selection.error}</p>
+  {/if}
+  <table>
+    <caption>seed付きで選ばれた語（先頭から）</caption>
+    <thead>
+      <tr>
+        <th scope="col">ID</th>
+        <th scope="col">語</th>
+        <th scope="col">符号</th>
+        <th scope="col">units</th>
+        <th scope="col">枠</th>
+      </tr>
+    </thead>
+    <tbody>
+      {#each selection.words as word (word.id)}
+        <tr>
+          <td>{word.id}</td>
+          <td>{word.text}</td>
+          <td class="hash">{word.morse}</td>
+          <td>{word.units}</td>
+          <td>{word.frameUnits}</td>
+        </tr>
+      {/each}
     </tbody>
   </table>
 

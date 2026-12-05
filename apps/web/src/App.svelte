@@ -4,6 +4,7 @@
 
   import {
     type DebugConfigInfo,
+    type DebugSelectionInfo,
     createDebugClient,
   } from "./bootstrap/create-debug-client.js";
   import DiagnosticsPanel from "./debug-ui/DiagnosticsPanel.svelte";
@@ -20,6 +21,7 @@
   const debug = createDebugClient();
   const { client, clock } = debug;
   const config: DebugConfigInfo = debug.config;
+  const selection: DebugSelectionInfo = debug.selection;
   let view = $state(client.getSnapshot());
   let actionMessage = $state("");
   let clockNowMs = $state(Number(clock.now()));
@@ -119,6 +121,7 @@
   <DiagnosticsPanel
     {view}
     {config}
+    {selection}
     {clockNowMs}
     onAdvance={advanceFakeClock}
     onReset={resetFakeClock}
@@ -349,6 +352,11 @@
     border-top: 1px solid #e7e5e4;
     text-align: left;
     vertical-align: top;
+  }
+
+  :global(.panel-section thead th) {
+    border-bottom: 1px solid #a8a29e;
+    color: #57534e;
   }
 
   :global(.panel-section th[scope="row"]) {
