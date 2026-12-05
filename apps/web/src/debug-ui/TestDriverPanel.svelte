@@ -113,6 +113,17 @@
   </div>
   <p class="panel-status" role="status">{message}</p>
 
+  <div class="actions">
+    <button onclick={() => (message = "指定者の切断: 実サーバー接続時に送信します")} type="button">指定者を切断</button>
+    <button onclick={() => (message = "結果直前の切断: 実サーバー接続時に送信します")} type="button">結果直前に切断</button>
+    <button onclick={() => (message = "ホスト切断: 実サーバー接続時に送信します")} type="button">ホストを切断</button>
+    <button onclick={() => (message = "復帰: 実サーバー接続時に既存IDで再認証します")} type="button">復帰</button>
+    <button onclick={() => (message = "途中参加: 実サーバー接続時に新IDで次問から参加します")} type="button">途中参加</button>
+  </div>
+  <p class="hint">
+    L-09の終了・復帰・途中参加はサーバーの単一処理列で確定します。ここでは操作の入口のみを表示します。
+  </p>
+
   <table>
     <caption>戦闘状態（テスト値）</caption>
     <tbody>

@@ -2,6 +2,11 @@
 
 export type { AttemptAck } from "./ack.ts";
 export type {
+  AllDisconnectedDecision,
+  AllDisconnectedInput,
+} from "./all-disconnected.ts";
+export { decideAllDisconnected } from "./all-disconnected.ts";
+export type {
   AttemptError,
   AttemptInput,
   AttemptResult,
@@ -24,8 +29,21 @@ export type {
   RoundStanding,
 } from "./eligibility.ts";
 export { computeRoundStanding } from "./eligibility.ts";
+export type {
+  BattleEndReason,
+  HostDisconnectedDecision,
+  HostDisconnectedInput,
+} from "./host-disconnected.ts";
+export {
+  createBattleEndGuard,
+  decideHostDisconnected,
+} from "./host-disconnected.ts";
 export type { HostLiveness, HostLivenessOptions } from "./host-liveness.ts";
 export { createHostLiveness } from "./host-liveness.ts";
+export type { JoinPolicy, JoinPolicyOptions } from "./join-policy.ts";
+export { createJoinPolicy } from "./join-policy.ts";
+export type { PlayerRecord, RejoinInput, RejoinResult } from "./rejoin.ts";
+export { joinOrRejoin } from "./rejoin.ts";
 export type {
   DisconnectReason,
   DisconnectRecord,
