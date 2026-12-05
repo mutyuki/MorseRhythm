@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@morse/application": "workspace:*",
+    "@morse/browser-runtime": "workspace:*",
     "@morse/content": "workspace:*"
   },
   "devDependencies": {

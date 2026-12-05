@@ -66,6 +66,9 @@ importers:
       '@morse/application':
         specifier: workspace:*
         version: link:../../packages/application
+      '@morse/browser-runtime':
+        specifier: workspace:*
+        version: link:../../packages/browser-runtime
       '@morse/content':
         specifier: workspace:*
         version: link:../../packages/content
