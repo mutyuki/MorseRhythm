@@ -183,6 +183,14 @@ export function createRoomRegistry(
     createRoom: () => {
       pruneExpired();
       const code = fixedCode ?? randomCode();
+      const existing = roomsByCode.get(code);
+      if (fixedCode && existing) {
+        const base = issue({ role: "host", roomId: existing.roomId });
+        return {
+          room: existing,
+          ticket: { ...base, roomCode: code, roomId: existing.roomId },
+        };
+      }
       const roomId = asRoomId(`room-${randomUUID()}`);
       const audioReady = { value: false };
       const room: RoomHandle = {
