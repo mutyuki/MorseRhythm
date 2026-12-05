@@ -1,10 +1,16 @@
 import type {
   ActionResult,
+  ClockModel,
+  ClockSample,
   GameView,
   InMemoryGameClient,
 } from "@morse/application";
-import { createGameClient } from "@morse/application";
-import { createWebSocketTransport } from "@morse/browser-runtime";
+import { createAccompanimentPlan, createGameClient } from "@morse/application";
+import {
+  buildClockModel,
+  createAudioOutput,
+  createWebSocketTransport,
+} from "@morse/browser-runtime";
 import type { DebugBattleController } from "./debug-battle.js";
 
 async function issueTicket(
@@ -29,8 +35,16 @@ function wsUrl(origin: string): string {
   return url.toString();
 }
 
+export interface RealClientDiagnostics {
+  readonly clockOffsetMs: number | null;
+  readonly rttMs: number | null;
+  readonly submitDeadlineServerMonoMs: number | null;
+  readonly syncQuality: "good" | "insufficient" | "unknown";
+}
+
 export interface RealClientBundle {
   readonly controller: DebugBattleController;
+  readonly diagnostics: () => RealClientDiagnostics;
   readonly joinRoomCode: string | null;
   readonly view: () => GameView;
 }
@@ -42,13 +56,35 @@ export function createRealClient(
   origin: string,
   roomCode: string | null
 ): RealClientBundle {
-  const client: InMemoryGameClient = createGameClient({
-    role,
-    transport: createWebSocketTransport({
-      ticket,
-      url: wsUrl(origin),
-    }),
+  const transport = createWebSocketTransport({
+    ticket,
+    url: wsUrl(origin),
   });
+  const client: InMemoryGameClient = createGameClient({ role, transport });
+  const audio = createAudioOutput();
+  let clockModel: ClockModel | null = null;
+  const probe = async () => {
+    const samples: ClockSample[] = [];
+    for (let index = 0; index < 3; index += 1) {
+      let lastError = false;
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        try {
+          // biome-ignore lint/performance/noAwaitInLoops: 標本の間隔を空ける
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          samples.push(await transport.clockProbe());
+          lastError = false;
+          break;
+        } catch {
+          lastError = true;
+        }
+      }
+      if (lastError) {
+        return;
+      }
+    }
+    clockModel = buildClockModel(samples, { nowMs: performance.now() });
+  };
+  void probe();
   const listeners = new Set<() => void>();
   let inputStartClientMs: number | null = null;
   let lastPhase: string | null = null;
@@ -81,6 +117,7 @@ export function createRealClient(
     createRoom: () => client.actions.createRoom(),
     dispose: () => client.dispose(),
     enableAudio: async () => {
+      await audio.prepare();
       const result = await client.actions.enableHostAudio();
       if (result.ok) {
         audioEnabled = true;
@@ -159,8 +196,42 @@ export function createRealClient(
     },
   };
 
+  client.subscribeEffects((event) => {
+    const { type } = event as { readonly type?: string };
+    if (type !== "round_scheduled" && type !== "schedule_committed") {
+      return;
+    }
+    if (role !== "host") {
+      return;
+    }
+    const { round } = client.getSnapshot();
+    if (!round?.example) {
+      return;
+    }
+    const { example } = round;
+    const lastEnd = example.notes.reduce(
+      (end, note) => Math.max(end, note.startUnits + note.durationUnits),
+      example.frameUnits
+    );
+    const plan = createAccompanimentPlan({
+      bars: Math.max(1, Math.ceil(lastEnd / 16)),
+      countInBeats: 4,
+    });
+    audio.schedule(plan, {
+      bpm: round.bpm,
+      startsAtAudioSeconds: audio.audioTimeSeconds() + 0.2,
+    });
+  });
+
   return {
     controller,
+    diagnostics: () => ({
+      clockOffsetMs: clockModel?.offsetMs ?? null,
+      rttMs: clockModel ? clockModel.uncertaintyMs * 2 : null,
+      submitDeadlineServerMonoMs:
+        client.getSnapshot().timing.phaseEndsAtServerMonoMs,
+      syncQuality: clockModel?.quality ?? "unknown",
+    }),
     joinRoomCode: roomCode,
     view: () => client.getSnapshot(),
   };

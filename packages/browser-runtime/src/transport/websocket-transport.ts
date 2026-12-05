@@ -1,10 +1,13 @@
 import type {
   ClientMessage,
+  ClockSample,
   ConnectionState,
   ServerMessage,
   TransportPort,
 } from "@morse/application";
 import type { ClientMessage as ProtocolClientMessage } from "@morse/protocol";
+
+import { computeClockSample } from "../clock/clock-probe.ts";
 
 const PROTOCOL_VERSION = "1" as const;
 
@@ -16,6 +19,7 @@ export interface WebSocketTransportOptions {
 }
 
 export interface WebSocketTransport extends TransportPort {
+  readonly clockProbe: () => Promise<ClockSample>;
   readonly connectionState: () => ConnectionState;
   readonly endpoint: string;
   readonly errorCode: () => string | null;
@@ -79,6 +83,7 @@ export function createWebSocketTransport(
   let errorCode: string | null = null;
   let lastSnapshot: Record<string, unknown> | null = null;
   const outbox: string[] = [];
+  const clockWaiters = new Map<string, (sample: ClockSample) => void>();
 
   const emit = (message: ServerMessage) => {
     for (const listener of [...listeners]) {
@@ -178,6 +183,19 @@ export function createWebSocketTransport(
         if (requestId !== undefined) {
           pending.delete(requestId);
           emit({ requestId, result: { ok: true }, type: "action_result" });
+        }
+        return;
+      }
+
+      if (parsed.type === "clock_reply") {
+        const replyTo = String(parsed.replyToMessageId ?? "");
+        const waiter = clockWaiters.get(replyTo);
+        if (waiter) {
+          clockWaiters.delete(replyTo);
+          const t4 = performance.timeOrigin + performance.now();
+          const t1 = Number(parsed.clientMonoMs);
+          const server = Number(parsed.serverMonoMs);
+          waiter(computeClockSample(t1, server, server, t4));
         }
         return;
       }
@@ -318,6 +336,30 @@ export function createWebSocketTransport(
   connect();
 
   return {
+    clockProbe: () =>
+      new Promise<ClockSample>((resolve, reject) => {
+        const t1 = performance.timeOrigin + performance.now();
+        const messageId = `clock-${crypto.randomUUID()}`;
+        clockWaiters.set(messageId, resolve);
+        const payload = JSON.stringify({
+          clientMonoMs: t1,
+          connectionSessionId: "clock",
+          messageId,
+          protocolVersion: "1",
+          type: "clock_probe",
+        });
+        if (!socket || socket.readyState !== WebSocket.OPEN) {
+          clockWaiters.delete(messageId);
+          reject(new Error("CONNECTION_FAILED"));
+          return;
+        }
+        socket.send(payload);
+        setTimeout(() => {
+          if (clockWaiters.delete(messageId)) {
+            reject(new Error("CLOCK_TIMEOUT"));
+          }
+        }, 3000);
+      }),
     connectionState: () => state,
     dispose: () => {
       listeners.clear();

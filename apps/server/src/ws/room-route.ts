@@ -57,9 +57,12 @@ interface RoomState {
   attempts: AttemptStore | null;
   audioPlanReady: boolean;
   battleId: string | null;
+  clockOffsetMs: number;
   collectWindow: ReturnType<typeof createCollectWindow> | null;
   readonly connections: Map<SocketPort, Connection>;
+  hasClockModel: boolean;
   hostDisconnectQueued: boolean;
+  inputWindowStartServerMs: number;
   preparedRoundId: string | null;
   readonly room: RoomHandle;
   scheduled: ReturnType<typeof createScheduleBroadcaster> | null;
@@ -97,21 +100,26 @@ function sendError(
 
 /** 入力エッジを採点用の押下・保持へ変換する。得点はサーバーだけが決める。 */
 export function toPlayedNotes(
-  inputs: readonly InputEdge[]
+  inputs: readonly InputEdge[],
+  options: { readonly offsetMs?: number; readonly windowStartMs?: number } = {}
 ): readonly { readonly durationMs: number; readonly startMs: number }[] {
+  const offset = options.offsetMs ?? 0;
+  const windowStart = options.windowStartMs ?? 0;
   const notes: { durationMs: number; startMs: number }[] = [];
   let pressedAt: number | null = null;
 
   for (const input of inputs) {
     if (input.kind === "press") {
-      pressedAt = input.occurredAtClientMonoMs as number;
+      pressedAt =
+        (input.occurredAtClientMonoMs as number) + offset - windowStart;
       continue;
     }
     if (pressedAt === null) {
       continue;
     }
     if (input.kind === "release") {
-      const releasedAt = input.occurredAtClientMonoMs as number;
+      const releasedAt =
+        (input.occurredAtClientMonoMs as number) + offset - windowStart;
       notes.push({
         durationMs: Math.max(0, releasedAt - pressedAt),
         startMs: pressedAt,
@@ -143,6 +151,9 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     const created: RoomState = {
       actor: createRoomActor({ hp: 1000, now: registry.now }),
       attempts: null,
+      clockOffsetMs: 0,
+      hasClockModel: false,
+      inputWindowStartServerMs: 0,
       audioPlanReady: false,
       battleId: battleIdOf(room.roomId),
       collectWindow: null,
@@ -193,6 +204,19 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           },
           type: "room_snapshot",
         });
+        const roundView = gameView.round as
+          | {
+              readonly inputWindow?: { readonly startsAtServerMonoMs?: number };
+            }
+          | null
+          | undefined;
+        if (
+          gameView.phase === "perform" &&
+          typeof roundView?.inputWindow?.startsAtServerMonoMs === "number"
+        ) {
+          state.inputWindowStartServerMs =
+            roundView.inputWindow.startsAtServerMonoMs;
+        }
         const roundId =
           typeof gameView.roundId === "string" ? gameView.roundId : null;
         if (roundId && gameView.phase === "count_in") {
@@ -543,7 +567,12 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             connection.transport.send({
               attemptId: message.attemptId,
               epoch: message.epoch,
-              played: toPlayedNotes(message.inputs),
+              played: state.hasClockModel
+                ? toPlayedNotes(message.inputs, {
+                    offsetMs: state.clockOffsetMs,
+                    windowStartMs: state.inputWindowStartServerMs,
+                  })
+                : toPlayedNotes(message.inputs),
               playerId: asPlayerId(connection.playerId),
               requestId: 2,
               roundId: message.roundId,
@@ -558,14 +587,17 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             socketRooms.delete(socket);
             socket.close(1000, "leave_room");
             return;
-          case "clock_probe":
+          case "clock_probe": {
+            const serverNow = registry.now();
+            state.clockOffsetMs = serverNow - (message.clientMonoMs as number);
             sendTo(socket, fallbackSession, {
               clientMonoMs: message.clientMonoMs,
               replyToMessageId: message.messageId,
-              serverMonoMs: asServerMonoMs(registry.now()),
+              serverMonoMs: asServerMonoMs(serverNow),
               type: "clock_reply",
             });
             return;
+          }
           default:
             sendError(socket, fallbackSession, "INVALID_MESSAGE");
         }
