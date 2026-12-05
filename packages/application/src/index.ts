@@ -1,3 +1,4 @@
+export { asPlayerId } from "@morse/domain";
 export type {
   ActionAvailability,
   ActionErrorCode,
@@ -58,3 +59,12 @@ export { createFixtureClient } from "./client/fixture-client.js";
 export type { ClockPort, MonotonicMs } from "./ports/clock.js";
 export { asMonotonicMs } from "./ports/clock.js";
 export type { RandomPort } from "./ports/random.js";
+export type {
+  AssignError,
+  Assignment,
+  AssignRoundInput,
+  AssignRoundOptions,
+  AssignRoundResult,
+  RoundQuestion,
+} from "./room/assign.js";
+export { assignRound } from "./room/assign.js";

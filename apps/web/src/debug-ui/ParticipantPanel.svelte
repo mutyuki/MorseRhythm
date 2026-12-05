@@ -1,7 +1,12 @@
 <script lang="ts">
   import type { GameView } from "@morse/application";
 
-  let { view }: { view: GameView } = $props();
+  import type { DebugAssignmentInfo } from "../bootstrap/create-debug-client.js";
+
+  let {
+    view,
+    assignment,
+  }: { view: GameView; assignment: DebugAssignmentInfo | null } = $props();
 </script>
 
 <section aria-labelledby="participant-heading" class="panel-section">
@@ -38,10 +43,24 @@
   </div>
 
   <table>
-    <caption>参加者の表示（fixture のテスト値）</caption>
+    <caption>自分の割当（fixture のテスト値・読み取り専用）</caption>
     <tbody>
-      <tr><th scope="row">自分のID</th><td>{view.selfPlayerId ?? "—"}</td></tr>
-      <tr><th scope="row">現在のお題</th><td>—</td></tr>
+      <tr><th scope="row">自分の割当ID</th><td>{assignment?.assignmentId ?? "—"}</td></tr>
+      <tr><th scope="row">お題</th><td>{assignment ? `${assignment.text}（${assignment.reading}）` : "—"}</td></tr>
+      <tr><th scope="row">符号列</th><td class="hash">{assignment?.morse ?? "—"}</td></tr>
+      <tr><th scope="row">演奏単位</th><td>{assignment?.units ?? "—"}</td></tr>
+      <tr><th scope="row">演奏枠</th><td>{assignment?.frameUnits ?? "—"}</td></tr>
+      <tr><th scope="row">難易度</th><td>{assignment?.difficulty ?? "—"}</td></tr>
+      <tr>
+        <th scope="row">10人模擬の割当</th>
+        <td>
+          {#if assignment}
+            {assignment.playerCount}件 / 別ID {assignment.distinctAssignmentIds}件
+          {:else}
+            —
+          {/if}
+        </td>
+      </tr>
       <tr><th scope="row">お手本 / 入力</th><td class="unimplemented">未実装（L-07）</td></tr>
       <tr><th scope="row">正解リズムバー</th><td class="unimplemented">未実装（L-07）</td></tr>
       <tr><th scope="row">自分の得点（100点満点）</th><td>—</td></tr>

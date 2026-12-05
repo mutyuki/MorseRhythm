@@ -1,5 +1,9 @@
 import type { GameClient } from "@morse/application";
-import { createFixtureClient } from "@morse/application";
+import {
+  asPlayerId,
+  assignRound,
+  createFixtureClient,
+} from "@morse/application";
 import {
   createProductBattleConfigSnapshot,
   DEFAULT_BATTLE_CONFIG,
@@ -26,6 +30,20 @@ export interface DebugSelectedWord {
   readonly frameUnits: number;
   readonly id: string;
   readonly morse: string;
+  readonly reading: string;
+  readonly text: string;
+  readonly units: number;
+}
+
+/** 参加者面に出す自分の割当（読み取り専用）。 */
+export interface DebugAssignmentInfo {
+  readonly assignmentId: string;
+  readonly difficulty: "easy" | "normal";
+  readonly distinctAssignmentIds: number;
+  readonly frameUnits: number;
+  readonly morse: string;
+  readonly playerCount: number;
+  readonly reading: string;
   readonly text: string;
   readonly units: number;
 }
@@ -41,6 +59,7 @@ export interface DebugSelectionInfo {
 
 /** 仮UIへ注入するクライアント・偽時計・設定・選択情報。 */
 export interface DebugClientBundle {
+  readonly assignment: DebugAssignmentInfo | null;
   readonly client: GameClient;
   readonly clock: FakeClock;
   readonly config: DebugConfigInfo;
@@ -115,9 +134,61 @@ function readSelection(required: number): DebugSelectionInfo {
       frameUnits: word.frameUnits,
       id: word.id,
       morse: word.morse,
+      reading: word.reading,
       text: word.text,
       units: word.units,
     })),
+  };
+}
+
+function readAssignment(
+  selection: DebugSelectionInfo
+): DebugAssignmentInfo | null {
+  const players = Array.from(
+    { length: DEFAULT_BATTLE_CONFIG.maxPlayers },
+    (_, index) =>
+      asPlayerId(index === 0 ? "fixture-player" : `fixture-player-${index + 1}`)
+  );
+  const questions = selection.words.map((entry) => ({
+    frameUnits: entry.frameUnits,
+    patternId: entry.id,
+    questionId: entry.id,
+    units: entry.units,
+  }));
+
+  const result = assignRound({
+    assignmentPolicyId: DEFAULT_BATTLE_CONFIG.assignmentPolicyId,
+    difficultyPolicyId: DEFAULT_BATTLE_CONFIG.difficultyPolicyId,
+    epoch: 0,
+    players,
+    questions,
+    roundIndex: 0,
+  });
+  if (!result.ok) {
+    return null;
+  }
+
+  const [selfPlayer] = players;
+  const self = selfPlayer ? result.assignments.get(selfPlayer) : undefined;
+  const word = selection.words.find((entry) => entry.id === self?.patternId);
+  if (!(self && word)) {
+    return null;
+  }
+
+  return {
+    assignmentId: self.assignmentId,
+    difficulty: self.difficulty,
+    distinctAssignmentIds: new Set(
+      [...result.assignments.values()].map(
+        (assignment) => assignment.assignmentId
+      )
+    ).size,
+    frameUnits: word.frameUnits,
+    morse: word.morse,
+    playerCount: result.assignments.size,
+    reading: word.reading,
+    text: word.text,
+    units: word.units,
   };
 }
 
@@ -126,10 +197,13 @@ export function createDebugClient(): DebugClientBundle {
   const clock = new FakeClock();
   const setup = readConfigInfo();
 
+  const selection = readSelection(setup.required);
+
   return {
+    assignment: readAssignment(selection),
     client: createFixtureClient({ clock }),
     clock,
     config: setup.config,
-    selection: readSelection(setup.required),
+    selection,
   };
 }

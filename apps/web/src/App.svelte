@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
 
   import {
+    type DebugAssignmentInfo,
     type DebugConfigInfo,
     type DebugSelectionInfo,
     createDebugClient,
@@ -22,6 +23,7 @@
   const { client, clock } = debug;
   const config: DebugConfigInfo = debug.config;
   const selection: DebugSelectionInfo = debug.selection;
+  const assignment: DebugAssignmentInfo | null = debug.assignment;
   let view = $state(client.getSnapshot());
   let actionMessage = $state("");
   let clockNowMs = $state(Number(clock.now()));
@@ -117,7 +119,7 @@
 
 <main>
   <HostPanel {view} onAction={runAction} />
-  <ParticipantPanel {view} />
+  <ParticipantPanel {view} {assignment} />
   <DiagnosticsPanel
     {view}
     {config}
