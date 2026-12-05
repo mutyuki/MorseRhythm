@@ -8,6 +8,9 @@
     "dev": "vite",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json"
   },
+  "dependencies": {
+    "@morse/application": "workspace:*"
+  },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "svelte": "5.60.2",

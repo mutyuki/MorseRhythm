@@ -40,7 +40,7 @@ export interface ImplementationStage {
  * 仮UIが描画する唯一の実装状況表。
  *
  * 未実装の段階を実装済みに見せないため、状態はここだけで管理する。
- * L-00 は本タスク（仮UIシェル）のレビューと本人確認が終わるまで「実装中」とし、
+ * L-00 と L-01 は、本人確認が終わるまで「実装中」とし、
  * 確認後に「検証済み」へ上げる。
  */
 export const IMPLEMENTATION_STAGES: readonly ImplementationStage[] =
@@ -55,7 +55,7 @@ export const IMPLEMENTATION_STAGES: readonly ImplementationStage[] =
       id: "L-01",
       label: "型と公開境界",
       summary: "ドメイン型、GameClient契約、依存境界の検査",
-      state: "未着手",
+      state: "実装中",
     },
     {
       id: "L-02",

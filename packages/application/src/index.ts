@@ -53,3 +53,8 @@ export {
   SUBMISSION_STATES,
   SYNC_QUALITIES,
 } from "./client/contracts.js";
+export type {
+  FixtureClientOptions,
+  FixtureScheduler,
+} from "./client/fixture-client.js";
+export { createFixtureClient } from "./client/fixture-client.js";
