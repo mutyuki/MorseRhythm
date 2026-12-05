@@ -60,11 +60,14 @@ interface GameActions {
 | `RoundPrepared` | 割当と時刻の準備 | お題を表示 |
 | `RoundScheduled` | 全員が使う確定時刻表 | 拍やターン表示 |
 | `AttemptAccepted` | 提出を受付 | 送信済み表示 |
+| `NoteJudged` | 直前の入力1つ分の判定（`perfect / close / miss`）、入力順、時刻。演奏中だけ出し、再接続では再生しない | プレイヤーの外枠を緑・黄・赤で光らせる |
 | `PlayerExcluded` | 現在の問題から除外 | 接続状態表示 |
-| `RoundResolved` | 対象者、個人得点、合計得点、分母、ダメージ、HP前後 | 全員の攻撃演出 |
+| `RoundResolved` | 対象者、個人得点、判定回数（perfect / close / miss / extra）、合計得点、分母、ダメージ、HP前後 | 全員の攻撃演出と外枠の判定要約 |
 | `BattleWon / BattleLost` | 確定した勝敗 | 勝敗画面 |
 | `BattleEnded` | 全員切断またはホスト切断による終了。理由は`all_players_disconnected`または`host_disconnected` | 戦闘終了の表示 |
 | `RuntimeFault` | 音声・同期などの実行異常 | 復旧操作の案内 |
+
+`NoteJudged`は同じ提出内容の再送では出さず、入力列が増えたときだけ1件出す。全員の提出が揃っても、演奏枠の終了前にラウンドを確定しない。押下ごとの提出で早期確定しないことを、UIの判定表示より先に確認する。判定はサーバーが採点した結果から取る。演奏中の系列対応は後の入力で変わり得るため、この色は暫定とし、確定得点・確定要約は`RoundResolved`を正とする。
 
 HP変更は`RoundResolved`を作る前にサーバー側で完了させる。UIが再生完了を返さなくても正本は変わらない。演出を飛ばしたUI、動きを抑えたUI、仮UIでも同じ結果になる。
 
@@ -83,7 +86,7 @@ HP変更は`RoundResolved`を作る前にサーバー側で完了させる。UI�
 | `InputEdge` | sequence、press/release/cancel、端末単調時刻、入力所有者、時刻取得品質 |
 | `RoundAttempt` | attemptId、roundId、epoch、assignmentId、clockModelId、連続した入力列、最終sequence |
 | `ClockModel` | 端末時刻→サーバー時刻の変換、採用標本、推定不確かさ、有効期間 |
-| `RoundResult` | resultId、対象者と除外者、個人得点、合計・分母、正確なダメージ、HP前後、確定時刻 |
+| `RoundResult` | resultId、対象者と除外者、個人得点、判定回数、合計・分母、正確なダメージ、HP前後、確定時刻 |
 
 転送用時刻は単位をフィールド名で区別する。`clientMonoMs / serverMonoMs / audioSeconds / offsetMs`を混同しない。表示時刻や記録日時以外に`Date.now()`を採点時計として使わない。
 
@@ -109,7 +112,7 @@ HP変更は`RoundResolved`を作る前にサーバー側で完了させる。UI�
 |---|---|
 | client→server | CreateRoom、JoinRoom、Ready、StartBattle、ClockProbe、RoundPlanReady、SubmitAttempt、LeaveRoom |
 | host→server | AudioReady、AudioPlanReady、RuntimeFault |
-| server→client | Joined、RoomSnapshot、ClockReply、RoundPlan、ScheduleCommitted、AttemptAck、RoundResolved、BattleEnded、Error |
+| server→client | Joined、RoomSnapshot、ClockReply、RoundPlan、ScheduleCommitted、AttemptAck、NoteJudged、RoundResolved、BattleEnded、Error |
 
 生の入力を受け取り、サーバーが得点を計算する。クライアントから送られた`score=100`を正本にしない。長さ、型、有限数、メッセージサイズ、入力件数、sequence、ID、権限、フェーズを実行時に検証する。
 
