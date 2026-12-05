@@ -138,7 +138,15 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(yaml@2.9.1))
 
-  packages/server-runtime: {}
+  packages/server-runtime:
+    dependencies:
+      '@morse/domain':
+        specifier: workspace:*
+        version: link:../domain
+    devDependencies:
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(yaml@2.9.1))
 
 packages:
 
