@@ -3,7 +3,7 @@ id: T40
 title: "本番ホスト画面（16:9・1画面）と QR 参加・遊べる配線を作る"
 status: 未着手
 depends_on: T38, T39
-issue: ""
+issue: "#75 https://github.com/mutyuki/MorseRhythm/issues/75"
 assignee: ""
 ---
 
