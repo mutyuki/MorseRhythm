@@ -3,7 +3,7 @@ id: T16
 title: "L-07: ブラウザー入力アダプターを作る"
 status: 未着手
 depends_on: T15
-issue: ""
+issue: "#41 https://github.com/mutyuki/MorseRhythm/issues/41"
 assignee: ""
 ---
 ## 内容

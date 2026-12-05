@@ -19,7 +19,7 @@
 | [T13](T13-battle-state-machine.md) | L-05: 戦闘の状態遷移とコマンド処理を作る | 完了 | [#30](https://github.com/mutyuki/MorseRhythm/issues/30) |
 | [T14](T14-in-memory-transport-and-game-client.md) | L-06: インメモリTransportと実 `GameClient`・開始条件を作る | 完了 | [#33](https://github.com/mutyuki/MorseRhythm/issues/33) |
 | [T15](T15-debug-ui-battle-flow.md) | L-06: 仮UIで1戦を完走できるようにする | 未着手 | [#35](https://github.com/mutyuki/MorseRhythm/issues/35) |
-| [T16](T16-input-adapter.md) | L-07: ブラウザー入力アダプターを作る | 未着手 | — |
+| [T16](T16-input-adapter.md) | L-07: ブラウザー入力アダプターを作る | 未着手 | [#41](https://github.com/mutyuki/MorseRhythm/issues/41) |
 | [T17](T17-host-audio-and-accompaniment.md) | L-07: ホスト音声（お手本・伴奏クリック）と実入力を仮UIへ接続する | 未着手 | — |
 | [T18](T18-protocol-validation.md) | L-08: 通信メッセージと実行時検証を作る | 未着手 | [#36](https://github.com/mutyuki/MorseRhythm/issues/36) |
 | [T19](T19-ws-room-server.md) | L-08: 部屋サーバー・認証・サーバー採点を実装する | 未着手 | — |
