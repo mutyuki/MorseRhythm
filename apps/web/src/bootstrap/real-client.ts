@@ -71,7 +71,6 @@ export function createRealClient(
         try {
           // biome-ignore lint/performance/noAwaitInLoops: 標本の間隔を空ける
           await new Promise((resolve) => setTimeout(resolve, 250));
-          // biome-ignore lint/performance/noAwaitInLoops: 往復標本は順に取得する
           samples.push(await transport.clockProbe());
           lastError = false;
           break;
