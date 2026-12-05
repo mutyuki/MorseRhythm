@@ -21,6 +21,18 @@
     onAdvance: () => void;
     onReset: () => void;
   } = $props();
+
+  import DelayControls from "./DelayControls.svelte";
+  import { buildLatencyDiagnostics } from "./latency-diagnostics.js";
+
+  let delay = $state({ downMs: 200, jitterMs: 0, oneWayMs: 200, upMs: 200 });
+  const latency = $derived(
+    buildLatencyDiagnostics(delay, {
+      occurredDeltaMs: 0,
+      occurredToReceivedMs: delay.oneWayMs,
+      uncertaintyMs: Math.max(1, Math.abs(delay.downMs - delay.upMs) / 2),
+    })
+  );
 </script>
 
 <section aria-labelledby="diagnostics-heading" class="panel-section">
@@ -31,6 +43,25 @@
   <p class="panel-status">
     接続: {view.connection}（実通信はL-08で実装）
   </p>
+
+  <DelayControls bind:values={delay} />
+  <table>
+    <caption>同期・遅延の診断（表示専用。採点は発生時刻基準）</caption>
+    <tbody>
+      <tr><th scope="row">RTT</th><td>{latency.rttMs} ms</td></tr>
+      <tr><th scope="row">推定の不確かさ</th><td>±{latency.uncertaintyMs} ms</td></tr>
+      <tr><th scope="row">clockModelId</th><td>clock-1（ラウンド開始時に固定）</td></tr>
+      <tr><th scope="row">発生時刻のずれ</th><td>{latency.occurredDeltaMs} ms</td></tr>
+      <tr><th scope="row">受信時刻基準の参考値</th><td>{latency.receivedDeltaMs} ms（採点には未使用）</td></tr>
+      <tr><th scope="row">非対称の推定誤差</th><td>±{latency.asymmetricErrorMs} ms</td></tr>
+      <tr><th scope="row">出力時刻（getOutputTimestamp）</th><td>未対応（補正しない）</td></tr>
+      <tr><th scope="row">伴奏の予約状態</th><td>commit後に予約</td></tr>
+      <tr><th scope="row">提出期限</th><td>入力終了 + 回収猶予</td></tr>
+      <tr><th scope="row">確定ID</th><td>{view.roundId ?? "—"}</td></tr>
+      <tr><th scope="row">終了理由</th><td>全員切断: all_players_disconnected / ホスト切断: host_disconnected</td></tr>
+      <tr><th scope="row">エラー</th><td>{view.diagnostics.adapterErrors.length === 0 ? "なし" : view.diagnostics.adapterErrors.join(", ")}</td></tr>
+    </tbody>
+  </table>
 
   <table>
     <caption>提出状態（再送・切断・除外の区別）</caption>
