@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = "apps/web/src";
+const DEBUG_UI_IMPORT = /from "\.\.\/debug-ui\//u;
+const BOOTSTRAP_IMPORT = /from "\.\.\/bootstrap\//u;
 
 function filesUnder(dir: string, extension: string): string[] {
   const result: string[] = [];
@@ -25,8 +27,8 @@ describe("画面とadminの境界", () => {
       source: readFileSync(file, "utf8"),
     }));
     for (const { file, source } of screens) {
-      expect(source, file).not.toMatch(/from "\.\.\/debug-ui\//u);
-      expect(source, file).not.toMatch(/from "\.\.\/bootstrap\//u);
+      expect(source, file).not.toMatch(DEBUG_UI_IMPORT);
+      expect(source, file).not.toMatch(BOOTSTRAP_IMPORT);
     }
 
     const importers = filesUnder(ROOT, ".svelte")
