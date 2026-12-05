@@ -2,14 +2,14 @@
 id: T18
 title: "L-08: 通信メッセージと実行時検証を作る"
 status: 未着手
-depends_on: T3, T14
+depends_on: T03, T14
 issue: ""
 assignee: ""
 ---
 ## 内容
 `packages/protocol/src/` に、contracts.md 5節のメッセージ（CreateRoom / JoinRoom / Ready / StartBattle / ClockProbe / RoundPlanReady / SubmitAttempt / LeaveRoom / AudioReady / AudioPlanReady / RuntimeFault / Joined / RoomSnapshot / ClockReply / RoundPlan / ScheduleCommitted / AttemptAck / RoundResolved / BattleEnded / Error）の型と、実行時検証を実装する。すべてに `protocolVersion / messageId / connectionSessionId` を必須とし、戦闘中の操作には `battleId / roundId / epoch` を必須にする。`RoundPlan` の `AccompanimentPlan` は小節数・拍子（4/4）・拍イベント（拍位置と `accent / weak / countIn`）・発音開始基準時刻だけを持ち、音色・波形・音量・音源パス・`soundMap` を型に置かない。`BattleEnded.reason` は `all_players_disconnected | host_disconnected` のみ許可する。検証は型・有限数・文字列長・メッセージサイズ上限・入力件数上限・`sequence` の単調性・ID形式・未知種別・拍イベントの順序と役割を対象にし、失敗は安定エラーコードで返す。`SubmitAttempt` は生の入力列（得点ではない）だけを受け、得点フィールドは型に存在させない。採点の別実装を protocol に置かない。
 
-依存: T3, T14。契約型と `TransportPort` のメッセージ境界が前提。
+依存: T03, T14。契約型と `TransportPort` のメッセージ境界が前提。
 
 ## テスト項目
 

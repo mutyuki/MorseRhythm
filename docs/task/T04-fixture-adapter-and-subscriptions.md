@@ -1,15 +1,15 @@
 ---
-id: T4
+id: T04
 title: "L-01: fixture アダプターと購読/dispose を仮UIへ接続する"
 status: 完了
-depends_on: T3
+depends_on: T03
 issue: "#7 https://github.com/mutyuki/MorseRhythm/issues/7"
 assignee: "Issue Developer"
 ---
 ## 内容
 `apps/web/src/bootstrap/` に、`GameClient` を満たすfixtureアダプター（`packages/application/src/client/fixture-client.ts`、テスト・開発専用）を作り、仮UIへ明示的に注入する。fixtureの `GameView` には `isTestFixture: true` を持たせ、仮UIの全画面に「テスト表示（実データではありません）」を出す。`subscribe` は解除関数を返し、同じリスナーを二重解除しても例外にせず、`dispose` 後は通知せずタイマーも残さない。仮UIのレイアウト（面の並び・見出し・表の列）を変えても契約型とfixtureを修正しないことを、実際に1画面のレイアウト変更だけで確認する。操作は fixture でも成功/エラーコードを返し、UIがメッセージを自前で組み立てる形にする。
 
-依存: T3。`GameClient`/`GameView` の型と境界検査が無いと注入先を作れない。
+依存: T03。`GameClient`/`GameView` の型と境界検査が無いと注入先を作れない。
 
 ## テスト項目
 

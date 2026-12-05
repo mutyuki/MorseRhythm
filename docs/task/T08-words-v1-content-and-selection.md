@@ -1,15 +1,15 @@
 ---
-id: T8
+id: T08
 title: "L-03: `words.v1` 200語のコンテンツ読み込み・導出値検証・seed選択を作る"
 status: 完了
-depends_on: T7
+depends_on: T07
 issue: "#15 https://github.com/mutyuki/MorseRhythm/issues/15"
 assignee: "Issue Developer"
 ---
 ## 内容
 正本 `docs/design/content/words.v1.json`（200語・初級120/中級80・`contentVersion = words.v1`）を `packages/content/src/words.v1.json` へ写して同梱し、読み込み型と検証を実装する。`units / notes / frameUnits / morse` はJSONの保存値を使わず `createPattern` で再計算し、保存値と一致しなければ内容の改変として `CONTENT_MISMATCH`（ID付き）で失敗させる。`frameUnits` は `max(32, ceil(units/16)×16)` で、32か48のみ。検証は200件ちょうど、`id / text / reading` の一意性、`difficulty` 件数120/80と枠の一致（32=easy、48=normal）、`units <= 47`、全語で符号化成功を確認する。`selectQuestions(poolId, count, seed)` は seed付きFisher-Yatesで200語を並べ、先頭から `count` 語を重複なしで返す（難易度で絞らない、配列長に依存しない、同じseedで同じ順）。語数不足は重複で埋めず `CONFIG_INCOMPLETE`（必要数・利用可能数付き）。仮UIの診断面に、seed・選択された語・符号・`units`・枠を読み取り表示する（出題の変更UIは作らない）。
 
-依存: T7。読み→譜面の変換と枠計算が無いと導出値を再計算できない。
+依存: T07。読み→譜面の変換と枠計算が無いと導出値を再計算できない。
 
 ## テスト項目
 

@@ -1,15 +1,15 @@
 ---
-id: T3
+id: T03
 title: "L-01: パッケージ境界・ID型・公開契約型を作る"
 status: 完了
-depends_on: T1
+depends_on: T01
 issue: "#4 https://github.com/mutyuki/MorseRhythm/issues/4"
 assignee: "Issue Developer"
 ---
 ## 内容
 `packages/domain/src/ids.ts` に Room/Battle/Round/Attempt/Assignment/Player のID型（ブランド型）と、`packages/application/src/client/contracts.ts` に `GameClient / GameView / GameActions / ActionResult / InputSignal / PresentationEvent` を contracts.md 1〜3節の粒度で定義する。`GameView` は role・接続状態・roomId/battleId/roundId/epoch/revision・phase・操作可否、`BossView`・`RoundView`・`PlayerView`・`InputView`・`TimingView`・`DiagnosticsView` を contracts.md 2節の必須項目で持つ。`RoundView` には `AccompanimentPlan`（小節数・拍子・`accent / weak / countIn` の拍イベント・発音開始の基準時刻）を含め、`RoundPlan` にも同じ計画を持たせる。`AccompanimentPlan` に音色名・波形・音量・音源パスを入れない（型に存在させない）。`BattleEnded` の理由は `all_players_disconnected | host_disconnected` の union とする。時刻は `clientMonoMs / serverMonoMs / audioSeconds / offsetMs` を別フィールドにして混在させない。`ActionResult` のエラーは文字列リテラル union（`ROOM_FULL / NOT_HOST / NOT_READY / NOT_ENOUGH_PLAYERS / INVALID_PHASE / AUDIO_UNAVAILABLE / CONFIG_INCOMPLETE` ほか）とし、表示文言を持たせない。境界検査は `tests/architecture/dependency-boundaries.test.ts` に実装し、`packages/domain` と `packages/application` からの `svelte` / `ws` / `node:*` / DOM 型 / `Date.now` / `performance.now` import を禁止、`apps/web` から `packages/domain` への直接 import も禁止する。検査器は判定関数として export し、違反fixtureと準拠fixtureの両方でテストする。
 
-依存: T1。パッケージ構成と tsconfig の path 設定が前提。
+依存: T01。パッケージ構成と tsconfig の path 設定が前提。
 
 ## テスト項目
 

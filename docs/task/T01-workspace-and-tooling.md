@@ -1,5 +1,5 @@
 ---
-id: T1
+id: T01
 title: "L-00: 新ワークスペースと検証基盤を作る"
 status: 完了
 depends_on: none

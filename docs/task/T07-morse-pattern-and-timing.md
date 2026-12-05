@@ -1,15 +1,15 @@
 ---
-id: T7
+id: T07
 title: "L-03: 和文モールス変換・譜面・時間枠を移植する"
 status: 完了
-depends_on: T5
+depends_on: T05
 issue: "#12 https://github.com/mutyuki/MorseRhythm/issues/12"
 assignee: "Issue Developer"
 ---
 ## 内容
 `packages/domain/src/morse/` に符号表（JARL和文、濁点・半濁点は独立文字）、読みの正規化（NFKC→NFD、全角カタカナ・ひらがな・小書きの統一）、`Pattern` 生成を移植する。比率は短点1・長点3・符号内休符1・文字間休符3単位、`units` は末尾音の終わりまで、`frameUnits = max(minimumFrameUnits, ceil(units / barUnits) × barUnits)` を設定値から計算する（32/16を直書きしない）。単位→ms は `bpm` から導出（BPM120で1単位125ms、4拍2秒）。`Pattern` は秒・画面座標を持たず、正解リズムバーの材料として音ごとの `startUnits / durationUnits / mark` と休符区間（音間ギャップ）を公開する。空読み・未対応文字・非有限設定は安定エラーコード（`EMPTY_READING` / `UNSUPPORTED_CHARACTER` / `CONFIG_INVALID`）で拒否し、黙って文字を落とさない。`pickWords` の5問固定は移植しない。
 
-依存: T5。枠とBPMを設定から取るため。
+依存: T05。枠とBPMを設定から取るため。
 
 ## テスト項目
 

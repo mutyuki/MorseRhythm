@@ -1,15 +1,15 @@
 ---
-id: T6
+id: T06
 title: "L-02: `ClockPort / RandomPort` と偽時計・決定的実行を作る"
 status: 完了
-depends_on: T5
+depends_on: T05
 issue: "#11 https://github.com/mutyuki/MorseRhythm/issues/11"
 assignee: "Issue Developer"
 ---
 ## 内容
-`packages/application/src/ports/clock.ts`・`random.ts` を定義し、`ClockPort` は単調時刻の読み取りと購読（期限用）だけを持つ。テスト/開発用に `FakeClock`（`advance(ms)`、`setNow`、保留タイマーの即時発火）と seed 付き `RandomPort`（同じseedで同じ列）を `tests/support/` に置く。仮UIの診断面へ「設定版・hash・検証エラー」「偽時計の前進／リセット」を読み取り専用＋テスト操作として分離表示する（実戦操作と混ぜない）。`Date.now()` は採点・進行の時計に使わず、境界検査（T3）で機械的に確認する。実時間の長い待機を使うテストを書かない。
+`packages/application/src/ports/clock.ts`・`random.ts` を定義し、`ClockPort` は単調時刻の読み取りと購読（期限用）だけを持つ。テスト/開発用に `FakeClock`（`advance(ms)`、`setNow`、保留タイマーの即時発火）と seed 付き `RandomPort`（同じseedで同じ列）を `tests/support/` に置く。仮UIの診断面へ「設定版・hash・検証エラー」「偽時計の前進／リセット」を読み取り専用＋テスト操作として分離表示する（実戦操作と混ぜない）。`Date.now()` は採点・進行の時計に使わず、境界検査（T03）で機械的に確認する。実時間の長い待機を使うテストを書かない。
 
-依存: T5。設定スナップショットと検証結果を表示・注入する対象が先に要る。
+依存: T05。設定スナップショットと検証結果を表示・注入する対象が先に要る。
 
 ## テスト項目
 

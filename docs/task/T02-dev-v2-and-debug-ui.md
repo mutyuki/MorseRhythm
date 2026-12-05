@@ -1,15 +1,15 @@
 ---
-id: T2
+id: T02
 title: "L-00: `pnpm dev:v2` と仮UIシェルを作る"
 status: 完了
-depends_on: T1
+depends_on: T01
 issue: "#3 https://github.com/mutyuki/MorseRhythm/issues/3"
 assignee: "Issue Developer"
 ---
 ## 内容
 `apps/web` に Svelte + Vite の仮UIシェルを作り、`pnpm dev:v2` で1コマンド起動できるようにする。画面は「ホスト」「参加者」「診断」の3面と、模擬モード/実端末モードの切替を持つ。表示はテキスト・ボタン・表だけで、実装状況を `apps/web/src/debug-ui/implementation-status.ts` の1つの表（L-00〜L-12 × 未実装/実装中/検証済み）から描画する。未実装の操作（部屋作成・参加・戦闘開始・押下・送信）は `disabled` で置き、押せるのに何も起きない状態や、固定点数で採点が動いたように見える表示を作らない。サーバー実装前でも起動できるよう、起動時の接続先表示は「未接続（L-08で実装）」とする。
 
-依存: T1。workspace と vite/vitest の土台が無いと起動入口を作れない。
+依存: T01。workspace と vite/vitest の土台が無いと起動入口を作れない。
 
 ## テスト項目
 

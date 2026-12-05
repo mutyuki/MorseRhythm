@@ -1,15 +1,15 @@
 ---
-id: T9
+id: T09
 title: "L-03: 割当Policy（Shared / FixedDifficulty）と参加者別 Assignment を作る"
-status: 未着手
-depends_on: T8
+status: 完了
+depends_on: T08
 issue: "#18 https://github.com/mutyuki/MorseRhythm/issues/18"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
-`SharedAssignmentPolicy`（全員同じ問題）と `FixedDifficultyPolicy`（進行で難化しない。初級・中級を混合し、`difficulty` は表示と将来の選択用メタデータとして扱う）を `packages/domain/src/policies/` の実装として追加し、`packages/application/src/room/assign.ts` で `playerId → Assignment`（assignmentId / playerId / questionId / patternId / お手本区間）を全員分作る。全員同じ問題でも1人ずつ別 `assignmentId` を発行し、進行側は単一の `currentQuestion` を参照しない。同じラウンドの再準備・再送では同じ `questionId` を使い、別の語へ差し替えない。`AssignmentPolicy` の差し替えは設定IDのみで行い、採点・戦闘・UI契約を変更しない。仮UIの参加者面に「読み・符号列・演奏単位・難易度・自分の割当ID」を表示し、10人模擬時に割当が別IDであることを確認できるようにする。4拍カウント・演奏枠はT7の値を使い、ここで再実装しない。
+`SharedAssignmentPolicy`（全員同じ問題）と `FixedDifficultyPolicy`（進行で難化しない。初級・中級を混合し、`difficulty` は表示と将来の選択用メタデータとして扱う）を `packages/domain/src/policies/` の実装として追加し、`packages/application/src/room/assign.ts` で `playerId → Assignment`（assignmentId / playerId / questionId / patternId / お手本区間）を全員分作る。全員同じ問題でも1人ずつ別 `assignmentId` を発行し、進行側は単一の `currentQuestion` を参照しない。同じラウンドの再準備・再送では同じ `questionId` を使い、別の語へ差し替えない。`AssignmentPolicy` の差し替えは設定IDのみで行い、採点・戦闘・UI契約を変更しない。仮UIの参加者面に「読み・符号列・演奏単位・難易度・自分の割当ID」を表示し、10人模擬時に割当が別IDであることを確認できるようにする。4拍カウント・演奏枠はT07の値を使い、ここで再実装しない。
 
-依存: T8。割当対象の `words.v1` 選択が先に要る。
+依存: T08。割当対象の `words.v1` 選択が先に要る。
 
 ## テスト項目
 
