@@ -53,6 +53,7 @@ export function createRealClient(
   let inputStartClientMs: number | null = null;
   let lastPhase: string | null = null;
   let audioEnabled = false;
+  let ready = false;
 
   client.subscribe((next) => {
     if (next.phase === "perform" && lastPhase !== "perform") {
@@ -63,6 +64,17 @@ export function createRealClient(
       listener();
     }
   });
+
+  const readyParticipantAction = async () => {
+    const result = await client.actions.ready();
+    if (result.ok) {
+      ready = true;
+      for (const listener of [...listeners]) {
+        listener();
+      }
+    }
+    return result;
+  };
 
   const controller: DebugBattleController = {
     addParticipant: () => false,
@@ -95,9 +107,9 @@ export function createRealClient(
       { client, name: role === "host" ? "ホスト" : "参加者", ready: false },
     ],
     readyAll: async () => {
-      await client.actions.ready();
+      await readyParticipantAction();
     },
-    readyParticipant: () => client.actions.ready(),
+    readyParticipant: () => readyParticipantAction(),
     runPerfectBattle: () =>
       Promise.resolve({
         error: "CONFIG_INCOMPLETE",
@@ -127,7 +139,7 @@ export function createRealClient(
                   joined: view.selfPlayerId !== null,
                   name: self?.playerId ?? "参加者",
                   pendingNextRound: self?.pendingNextRound ?? false,
-                  ready: self?.submission !== "idle",
+                  ready,
                   score: self?.score ?? null,
                   view,
                 },

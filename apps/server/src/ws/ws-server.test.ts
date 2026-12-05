@@ -561,7 +561,10 @@ describe("実socketの部屋サーバー", () => {
   it("round_prepared / round_scheduled / schedule_committed を実配信する", async () => {
     const roomTicket = await issueTicket("create_room");
     const host = await connect(roomTicket.ticket as string);
-    await waitFor(host, (message) => message.type === "room_snapshot");
+    const lobby = snapshotOf(
+      await waitFor(host, (message) => message.type === "room_snapshot")
+    );
+    expect(lobby.battleId).toBeNull();
     const participant = await joinAsParticipant(
       (await issueTicket("join")).ticket as string,
       roomTicket.roomCode as string

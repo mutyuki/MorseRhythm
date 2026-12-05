@@ -83,6 +83,10 @@ describe("実通信GameClient", () => {
     await host.controller.start();
     await host.controller.start();
     await waitFor(() => host.view().round !== null);
+    expect(host.view().phase).not.toBe("lobby");
+    expect(["count_in", "example", "perform", "collect", "resolve"]).toContain(
+      host.view().phase
+    );
 
     const { round } = participant.view();
     if (!round) {

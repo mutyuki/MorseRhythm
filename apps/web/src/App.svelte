@@ -61,7 +61,7 @@
 
   const MODE_DESCRIPTIONS: Record<Mode, string> = {
     mock: "1つの画面で複数人を模擬します（実通信は未使用）。",
-    device: "実端末モードは L-08 で実装します（未接続）。",
+    device: "実サーバーへ接続します。ホストは部屋コードを作成し、参加者はそのコードで入ります。",
   };
 
   async function setMode(next: Mode) {
