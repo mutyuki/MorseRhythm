@@ -8,7 +8,7 @@
     "dev:v2": "node -e \"console.error('dev:v2: 仮UIシェルは T2 (L-00) で実装します。'); process.exit(1)\"",
     "lint": "biome check .",
     "test": "vitest run",
-    "test:ref": "pnpm --dir references/prototype test",
+    "test:ref": "pnpm --dir references/prototype install --frozen-lockfile --ignore-workspace && pnpm --dir references/prototype test",
     "typecheck": "pnpm -r --if-present typecheck"
   },
   "devDependencies": {
