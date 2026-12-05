@@ -1,0 +1,22 @@
+:root {
+  --mr-bg: #000000;
+  --mr-ink: #ffffff;
+  --mr-enemy: #ea1f66;
+  --mr-player: #07e3e2;
+  --mr-hit: #fff01e;
+  --mr-wait: #e3abbe;
+  --mr-judge-perfect: #00e676;
+  --mr-judge-close: #fff01e;
+  --mr-judge-miss: #ff3b30;
+  --mr-line: rgba(255, 255, 255, 0.9);
+  --mr-font: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --mr-font-weight: 900;
+  --mr-radius-button: 24px;
+}
+
+.mr-root {
+  font-family: var(--mr-font);
+  font-weight: var(--mr-font-weight);
+  color: var(--mr-ink);
+  background: var(--mr-bg);
+}
