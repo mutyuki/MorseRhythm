@@ -234,7 +234,8 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       avatarShape: participant.avatarShape,
       connection: participant.session.connected ? "online" : "offline",
       eligibleFromRound: null,
-      includedInRound: state.eligible.includes(participant.playerId),
+      includedInRound:
+        !state.started || state.eligible.includes(participant.playerId),
       pendingNextRound: participant.pendingNextRound,
       displayName: participant.displayName,
       playerId: participant.playerId,
@@ -279,6 +280,25 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         leaveRoom: role === "participant" && session.connected,
         ready: role === "participant" && !participant?.pendingNextRound,
         startBattle: role === "host" && !state.started,
+        press:
+          role === "participant" &&
+          state.battle?.phase === "perform" &&
+          participant?.session.connected === true &&
+          state.eligible.includes(participant.playerId),
+        release:
+          role === "participant" &&
+          state.battle?.phase === "perform" &&
+          participant?.session.connected === true &&
+          state.eligible.includes(participant.playerId),
+        cancelInput:
+          role === "participant" &&
+          state.battle?.phase === "perform" &&
+          participant?.session.connected === true,
+        submitAttempt:
+          role === "participant" &&
+          state.battle?.phase === "perform" &&
+          participant?.session.connected === true &&
+          state.eligible.includes(participant.playerId),
       },
       battleId: state.started ? currentBattleId() : null,
       boss: {
