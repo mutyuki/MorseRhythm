@@ -48,7 +48,10 @@ export interface RealClientBundle {
   readonly diagnostics: () => RealClientDiagnostics;
   readonly endReason: () => BattleEndReason | null;
   readonly inputStartClientMs: () => number | null;
-  readonly joinAs: (displayName: string) => Promise<ActionResult>;
+  readonly joinAs: (
+    displayName: string,
+    avatarShape?: "square" | "triangle" | "circle"
+  ) => Promise<ActionResult>;
   readonly joinRoomCode: string | null;
   readonly subscribeEffects: (
     listener: (event: import("@morse/application").PresentationEvent) => void
@@ -260,11 +263,18 @@ export function createRealClient(
     });
   });
 
-  const joinAs = async (displayName: string): Promise<ActionResult> => {
+  const joinAs = async (
+    displayName: string,
+    avatarShape: "square" | "triangle" | "circle" = "square"
+  ): Promise<ActionResult> => {
     if (!roomCode) {
       return { error: "INVALID_PHASE", ok: false };
     }
-    const joined = await client.actions.joinRoom(roomCode, displayName);
+    const joined = await client.actions.joinRoom(
+      roomCode,
+      displayName,
+      avatarShape
+    );
     if (!joined.ok) {
       return joined;
     }

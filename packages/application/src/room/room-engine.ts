@@ -304,6 +304,25 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         leaveRoom: role === "participant" && session.connected,
         ready: role === "participant" && !participant?.pendingNextRound,
         startBattle: canStart,
+        press:
+          role === "participant" &&
+          state.battle?.phase === "perform" &&
+          participant?.session.connected === true &&
+          state.eligible.includes(participant.playerId),
+        release:
+          role === "participant" &&
+          state.battle?.phase === "perform" &&
+          participant?.session.connected === true &&
+          state.eligible.includes(participant.playerId),
+        cancelInput:
+          role === "participant" &&
+          state.battle?.phase === "perform" &&
+          participant?.session.connected === true,
+        submitAttempt:
+          role === "participant" &&
+          state.battle?.phase === "perform" &&
+          participant?.session.connected === true &&
+          state.eligible.includes(participant.playerId),
       },
       availabilityReasons: startReason ? { startBattle: startReason } : {},
       battleId: state.started ? currentBattleId() : null,

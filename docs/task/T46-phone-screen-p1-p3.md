@@ -1,10 +1,10 @@
 ---
 id: T46
 title: "スマホ参加画面 P1〜P3（名前と図形で登録・待機・押す面）を実装する"
-status: 未着手
+status: 完了
 depends_on: T43, T44
-issue: ""
-assignee: ""
+issue: "#86 https://github.com/mutyuki/MorseRhythm/issues/86"
+assignee: "Issue Developer"
 ---
 
 ## 内容

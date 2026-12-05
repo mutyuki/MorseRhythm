@@ -3,38 +3,98 @@
   import { onMount } from "svelte";
 
   import { connectRealClient } from "../bootstrap/real-client.js";
+  import PlayerShape from "../ui/PlayerShape.svelte";
+  import {
+    canPress,
+    resultText,
+    waitReasonOf,
+    waitText,
+  } from "./phone-state.js";
 
   let { roomCode }: { roomCode: string } = $props();
+
+  const shapes = ["square", "triangle", "circle"] as const;
 
   let view = $state<GameView | null>(null);
   let bundle = $state<Awaited<ReturnType<typeof connectRealClient>> | null>(null);
   let name = $state("");
+  let shape = $state<(typeof shapes)[number]>("square");
   let error = $state<string | null>(null);
   let joining = $state(false);
   let joined = $state(false);
   let pressed = $state(false);
   let notes = $state<{ durationMs: number; startMs: number }[]>([]);
   let pressStart = 0;
-  let submitError = $state<string | null>(null);
   let stop: (() => void) | null = null;
+  let stopEffects: (() => void) | null = null;
+  let hostDisconnected = $state(false);
+  let scoreOverlay = $state(false);
+  let lastScore = $state<number | null>(null);
+  let submitError = $state<string | null>(null);
+  let submitted = $state(false);
+  let w1Timer: ReturnType<typeof setTimeout> | null = null;
+  let scoreTimer: ReturnType<typeof setTimeout> | null = null;
 
   const self = $derived(
     view?.players.find((player) => player.playerId === view?.selfPlayerId) ?? null
   );
+  const reason = $derived(view ? waitReasonOf(view, hostDisconnected) : "wait");
+  const pressable = $derived(view ? canPress(view) : false);
   const ended = $derived(view?.phase === "ended");
-  const reason = $derived(bundle?.endReason() ?? null);
-  const sameName = $derived(
-    view
-      ? view.players.filter((player) => player.displayName === self?.displayName)
-          .length > 1
-      : false
-  );
-  const score = $derived(self?.score ?? null);
-  const submission = $derived(self?.submission ?? "idle");
 
   onMount(() => () => {
+    if (w1Timer) {
+      clearTimeout(w1Timer);
+    }
+    if (scoreTimer) {
+      clearTimeout(scoreTimer);
+    }
     stop?.();
+    stopEffects?.();
     bundle?.controller.dispose();
+  });
+
+  $effect(() => {
+    if (!bundle || !view || view.phase !== "perform" || !view.round) {
+      if (w1Timer) {
+        clearTimeout(w1Timer);
+        w1Timer = null;
+      }
+      return;
+    }
+    if (w1Timer) {
+      return;
+    }
+    const start = bundle.inputStartClientMs();
+    const window = view.round.inputWindow;
+    const startAt = start ?? performance.now();
+    const wait = Math.max(
+      0,
+      startAt +
+        (window.endsAtServerMonoMs - window.startsAtServerMonoMs) -
+        performance.now()
+    );
+    w1Timer = setTimeout(() => {
+      w1Timer = null;
+      finishAtDeadline();
+    }, wait);
+  });
+
+  $effect(() => {
+    const current = view;
+    if (!current || !bundle) {
+      return;
+    }
+    if (current.phase === "resolve" && self?.score !== null && !scoreOverlay) {
+      lastScore = self?.score ?? null;
+      scoreOverlay = true;
+      if (scoreTimer) {
+        clearTimeout(scoreTimer);
+      }
+      scoreTimer = setTimeout(() => {
+        scoreOverlay = false;
+      }, 1600);
+    }
   });
 
   async function join() {
@@ -51,19 +111,31 @@
         role: "participant",
         roomCode,
       });
-      const result = await connected.joinAs(trimmed);
+      const result = await connected.joinAs(trimmed, shape);
       if (!result.ok) {
         connected.controller.dispose();
-        error =
-          result.error === "INVALID_NAME"
-            ? "使えない名前です（1〜12文字、制御文字は不可）"
-            : "参加できませんでした。もう一度お試しください";
+        if (result.error === "INVALID_NAME") {
+          error = "使えない名前です（1〜12文字、制御文字は不可）";
+        } else if (result.error === "INVALID_AVATAR") {
+          error = "図形を選び直してください";
+        } else if (result.error === "ROOM_NOT_FOUND") {
+          error = "部屋が見つかりません。QRを読み直してください";
+        } else if (result.error === "ROOM_FULL") {
+          error = "この部屋は満員です";
+        } else {
+          error = "参加できませんでした。もう一度お試しください";
+        }
         return;
       }
       bundle = connected;
       view = connected.view();
       stop = connected.controller.subscribe(() => {
         view = connected.view();
+      });
+      stopEffects = connected.subscribeEffects((event) => {
+        if (event.type === "battle_ended") {
+          hostDisconnected = event.reason === "host_disconnected";
+        }
       });
       joined = true;
     } catch {
@@ -73,54 +145,77 @@
     }
   }
 
+  function noteOf(startMs: number, endMs: number) {
+    const base = bundle?.inputStartClientMs() ?? startMs;
+    return {
+      durationMs: Math.max(0, endMs - startMs),
+      startMs: startMs - base,
+    };
+  }
+
+  function submit() {
+    if (!bundle || notes.length === 0 || submitted) {
+      return;
+    }
+    submitted = true;
+    void bundle.controller.submitReal(0, notes).then((result) => {
+      submitError = result.ok ? null : result.error;
+      if (!result.ok) {
+        submitted = false;
+      }
+    });
+  }
+
   function down(event: PointerEvent) {
     event.preventDefault();
-    if (!bundle || !joined) {
+    if (!pressable || pressed) {
       return;
     }
     pressed = true;
     pressStart = performance.now();
   }
 
-  function up(event: PointerEvent) {
-    event.preventDefault();
-    if (!pressed || !bundle) {
+  function up(event?: PointerEvent) {
+    event?.preventDefault();
+    if (!pressed) {
       return;
     }
     pressed = false;
-    const now = performance.now();
-    const startBase = bundle.inputStartClientMs() ?? pressStart;
-    notes = [
-      ...notes,
-      { durationMs: now - pressStart, startMs: pressStart - startBase },
-    ];
-    void bundle.controller.submitReal(0, notes).then((result) => {
-      submitError = result.ok ? null : result.error;
-    });
+    notes = [...notes, noteOf(pressStart, performance.now())];
+    submit();
   }
 
-  function nameOf(player: { displayName: string | null; playerId: string }) {
-    const label = player.displayName ?? player.playerId;
-    const duplicates = (view?.players ?? []).filter(
-      (candidate) => candidate.displayName === player.displayName
-    );
-    return duplicates.length > 1
-      ? `${label}（${player.playerId.slice(-4)}）`
-      : label;
+  function cancel() {
+    pressed = false;
+  }
+
+  function finishAtDeadline() {
+    if (pressed) {
+      pressed = false;
+      notes = [...notes, noteOf(pressStart, performance.now())];
+    }
+    submit();
   }
 </script>
 
 <svelte:head><title>参加 | MorseRhythm</title></svelte:head>
 
-<main class="screen">
-  <header>
-    <p class="brand">MorseRhythm</p>
-    <p class="room">部屋 {roomCode}</p>
-  </header>
-
+<main
+  class="phone"
+  onblur={cancel}
+  onpointercancel={cancel}
+  onpointerdown={down}
+  onpointerup={up}
+  onvisibilitychange={() => {
+    if (document.visibilityState !== "visible") {
+      cancel();
+    }
+  }}
+>
   {#if !joined}
-    <section class="join">
-      <label for="name">なまえ</label>
+    <section class="register">
+      <h1>MorseRhythm</h1>
+      <label class="outline" for="name">ニックネーム</label>
       <input
         autocomplete="nickname"
         bind:value={name}
@@ -130,59 +225,49 @@
         placeholder="なまえ"
         type="text"
       />
-      <button disabled={joining || name.trim().length === 0} onclick={join} type="button">
-        {joining ? "参加中…" : "参加する"}
+      <p class="outline shape-label">図形デザイン</p>
+      <div class="shapes" role="radiogroup" aria-label="図形デザイン">
+        {#each shapes as candidate (candidate)}
+          <button
+            aria-checked={shape === candidate}
+            aria-label={candidate}
+            class:selected={shape === candidate}
+            disabled={joining}
+            onclick={() => (shape = candidate)}
+            role="radio"
+            type="button"
+          >
+            <PlayerShape shape={candidate} />
+          </button>
+        {/each}
+      </div>
+      <button
+        class="join"
+        disabled={joining || name.trim().length === 0}
+        onclick={join}
+        type="button"
+      >
+        {joining ? "参加中…" : "参加"}
       </button>
       {#if error}<p class="error">{error}</p>{/if}
-      <p class="hint">名前を入れるだけで参加できます。</p>
     </section>
   {:else}
     <section class="play">
-      {#if ended}
-        <div class="ended">
-          <p class="big">{view?.boss.hp === 0 ? "勝利！" : "20問終了"}</p>
-          <p>{score === null ? "" : `あなたの得点 ${score}点`}</p>
-          <p>{reason === "host_disconnected" ? "ホストが切断されました" : "戦闘が終了しました"}</p>
-          <p class="hint">もう一度遊ぶには新しい部屋に参加してください。</p>
-        </div>
+      {#if pressable && !scoreOverlay}
+        <div class:pressed class="press-face"><span>押す</span></div>
+      {:else if scoreOverlay}
+        <p class="score">{lastScore ?? "—"}</p>
       {:else}
-        <p class="reading">{view?.round?.example?.reading ?? "お題を待っています"}</p>
-        <p class="morse">
-          {#if view?.round?.example}
-            {view.round.example.notes.map((note) => (note.durationUnits >= 3 ? "-" : ".")).join("")}
+        <div class="wait">
+          {#if ended}
+            <p class="big">{resultText(view ?? ({} as GameView))}</p>
+            <p>{self?.totalScore ?? 0}点</p>
+          {:else}
+            <p class="big">{waitText(reason)}</p>
           {/if}
-        </p>
-        <div class="rhythm" aria-label="正解リズム">
-          {#each view?.round?.example?.notes ?? [] as note}
-            <span
-              class="dot"
-              style={`left:${(note.startUnits / Math.max(view?.round?.example?.frameUnits ?? 1, 1)) * 100}%`}
-            ></span>
-          {/each}
         </div>
-        <button
-          aria-pressed={pressed}
-          class="press"
-          class:pressed
-          onpointercancel={up}
-          onpointerdown={down}
-          onpointerup={up}
-          type="button"
-        >
-          <span>{pressed ? "●" : "押す"}</span>
-        </button>
-        <div class="stats">
-          <span>得点 {score ?? "—"}点</span>
-          <span>入力 {notes.length}音</span>
-          <span>{submitError ? `送信失敗 ${submitError}` : submission === "pending" ? "送信済み" : submission === "submitted" ? "採点待ち" : submission === "excluded" ? "今回は対象外" : "入力できます"}</span>
-        </div>
-        <p class="players">
-          {#each view?.players ?? [] as player (player.playerId)}
-            <span class:me={player.playerId === view?.selfPlayerId}>{nameOf(player)}</span>
-          {/each}
-        </p>
-        {#if sameName}<p class="hint">同じ名前の人がいます。末尾の4文字で見分けてください。</p>{/if}
       {/if}
+      {#if submitError}<p class="error">送信できません（{submitError}）</p>{/if}
     </section>
   {/if}
 </main>
@@ -192,68 +277,112 @@
     height: 100%;
     margin: 0;
     overflow: hidden;
+    background: var(--mr-bg);
   }
-  .screen {
+  .phone {
     box-sizing: border-box;
-    height: 100dvh;
-    width: min(100vw, 480px);
-    margin: 0 auto;
-    padding: 3vh 5vw;
-    display: flex;
-    flex-direction: column;
-    gap: 2vh;
-    background: #fafaf9;
-    color: #1c1917;
-    font-family: system-ui, sans-serif;
-    overflow: hidden;
-  }
-  header { display: flex; justify-content: space-between; align-items: baseline; }
-  .brand { margin: 0; font-weight: 700; font-size: 1.4rem; }
-  .room { margin: 0; font-size: 0.95rem; color: #57534e; }
-  .join { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1.2rem; }
-  label { font-size: 1.1rem; font-weight: 600; }
-  input {
-    font-size: 1.6rem;
-    padding: 0.8rem 1rem;
-    border: 2px solid #a8a29e;
-    border-radius: 0.8rem;
     width: 100%;
-    box-sizing: border-box;
-  }
-  button {
-    font-size: 1.5rem;
-    font-weight: 700;
-    padding: 1rem;
-    border: 0;
-    border-radius: 0.9rem;
-    background: #2563eb;
-    color: #fff;
-    min-height: 3.4rem;
-  }
-  button:disabled { background: #a8a29e; }
-  .play { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.2vh; }
-  .reading { margin: 0; font-size: 2rem; font-weight: 700; min-height: 2.4rem; }
-  .morse { margin: 0; font-size: 1.6rem; letter-spacing: 0.2em; min-height: 2rem; }
-  .rhythm { position: relative; height: 3vh; background: #e7e5e4; border-radius: 1rem; }
-  .dot { position: absolute; top: 0.8vh; width: 1.4vh; height: 1.4vh; border-radius: 50%; background: #2563eb; }
-  .press {
-    flex: 1;
-    min-height: 40vh;
-    border-radius: 1.5rem;
-    background: #e0e7ff;
-    color: #1e3a8a;
-    font-size: 2.2rem;
+    max-width: 480px;
+    height: 100dvh;
+    margin: 0 auto;
+    padding: 4vh 5vw;
+    overflow: hidden;
+    background: var(--mr-bg);
+    color: var(--mr-ink);
+    font-family: var(--mr-font);
+    font-weight: var(--mr-font-weight);
     touch-action: none;
     user-select: none;
-    transition: background 80ms;
   }
-  .press.pressed { background: #2563eb; color: #fff; }
-  .stats { display: flex; justify-content: space-between; font-size: 1rem; }
-  .players { margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; font-size: 0.95rem; }
-  .players span { background: #f5f5f4; border-radius: 1rem; padding: 0.2rem 0.6rem; }
-  .players .me { background: #dbeafe; font-weight: 700; }
-  .error { color: #b91c1c; margin: 0; }
-  .hint { color: #57534e; font-size: 0.9rem; margin: 0; }
-  .ended { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; text-align: center; }
-  .big { font-size: 2.4rem; font-weight: 800; margin: 0; }
+  .register, .play {
+    display: flex;
+    flex-direction: column;
+    gap: 2.2vh;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--mr-bg);
+  }
+  .play { display: grid; place-items: center; }
+  h1 { margin: 0 0 1vh; font-size: 1.6rem; }
+  .outline {
+    font-size: 28px;
+    color: var(--mr-bg);
+    text-shadow:
+      1px 0 var(--mr-ink), -1px 0 var(--mr-ink), 0 1px var(--mr-ink),
+      0 -1px var(--mr-ink);
+  }
+  input {
+    box-sizing: border-box;
+    width: min(330px, 100%);
+    height: 64px;
+    border: 2px solid var(--mr-ink);
+    border-radius: 0;
+    background: var(--mr-ink);
+    color: var(--mr-bg);
+    font: inherit;
+    font-size: 24px;
+    padding: 0 16px;
+  }
+  .shapes { display: flex; gap: 18px; }
+  .shapes button {
+    width: 72px;
+    height: 72px;
+    display: grid;
+    place-items: center;
+    border: 3px solid transparent;
+    background: transparent;
+    border-radius: 8px;
+    padding: 0;
+  }
+  .shapes button.selected { border-color: var(--mr-ink); }
+  .join {
+    width: 200px;
+    height: 72px;
+    border: 4px solid var(--mr-enemy);
+    border-radius: 20px;
+    background: transparent;
+    color: var(--mr-ink);
+    font: inherit;
+    font-size: 32px;
+  }
+  .join:disabled { opacity: 0.4; }
+  .error { margin: 0; color: var(--mr-judge-miss); font-size: 16px; }
+  .play { height: 100%; display: grid; place-items: center; position: relative; }
+  .press-face {
+    width: min(88vw, 46vh);
+    height: min(88vw, 46vh);
+    min-height: 40vh;
+    background: var(--mr-enemy);
+    display: grid;
+    place-items: center;
+    font-size: 40px;
+  }
+  .press-face.pressed::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.2);
+  }
+  .wait {
+    width: min(62vw, 34vh);
+    height: min(62vw, 34vh);
+    background: var(--mr-wait);
+    color: var(--mr-ink);
+    display: grid;
+    place-items: center;
+    text-align: center;
+    padding: 12px;
+    box-sizing: border-box;
+  }
+  .wait p { margin: 0; }
+  .wait .big {
+    font-size: 2rem;
+    text-shadow:
+      1px 0 var(--mr-bg), -1px 0 var(--mr-bg), 0 1px var(--mr-bg),
+      0 -1px var(--mr-bg);
+  }
+  .score { margin: 0; font-size: 96px; color: var(--mr-ink); }
 </style>
