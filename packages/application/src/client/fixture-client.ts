@@ -1,4 +1,14 @@
-import type { PlayerId, RoomId, RoundId, ServerMonoMs } from "@morse/domain";
+import type {
+  Pattern,
+  PlayedNote,
+  PlayerId,
+  RoomId,
+  RoundId,
+  ScoringPolicy,
+  ScoringResult,
+  ScoringWindows,
+  ServerMonoMs,
+} from "@morse/domain";
 import { asPlayerId, asRoomId, asServerMonoMs } from "@morse/domain";
 
 import type { ClockPort } from "../ports/clock.js";
@@ -20,9 +30,29 @@ import type {
  * 持たないため、実時計・偽時計のどちらでも差し替えられる。
  * dispose で購読を解除し、保留中の期限を残さない。
  */
+export interface FixtureScoringCase {
+  readonly bpm: number;
+  readonly pattern: Pattern;
+  readonly windows: ScoringWindows;
+}
+
+/** テスト演奏を採点するための注入設定。 */
+export interface FixtureScoringOptions {
+  readonly case: FixtureScoringCase;
+  readonly policy: ScoringPolicy;
+}
+
 export interface FixtureClientOptions {
   readonly clock?: ClockPort;
+  readonly scoring?: FixtureScoringOptions;
   readonly tickIntervalMs?: number;
+}
+
+/** fixture用のGameClient。採点のテスト提出だけを追加する。 */
+export interface FixtureClient extends GameClient {
+  readonly submitTestPerformance: (
+    played: readonly PlayedNote[]
+  ) => ScoringResult;
 }
 
 const FIXTURE_PLAYER_ID: PlayerId = asPlayerId("fixture-player");
@@ -113,7 +143,7 @@ function viewOf(state: FixtureState): GameView {
  */
 export function createFixtureClient(
   options: FixtureClientOptions = {}
-): GameClient {
+): FixtureClient {
   const state: FixtureState = {
     connection: "offline",
     phase: "lobby",
@@ -272,6 +302,19 @@ export function createFixtureClient(
       return () => {
         // 解除は何もしない。
       };
+    },
+    submitTestPerformance: (played) => {
+      if (disposed || !options.scoring) {
+        return { error: "CONFIG_INVALID", ok: false };
+      }
+      return options.scoring.policy.score({
+        pattern: options.scoring.case.pattern,
+        played,
+        timing: {
+          bpm: options.scoring.case.bpm,
+          windows: options.scoring.case.windows,
+        },
+      });
     },
   };
 }
