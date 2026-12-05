@@ -72,6 +72,21 @@ pnpm --dir references/prototype test
 
 これは旧プロトタイプの互換性テストです。協力戦、ネットワーク同期、正式UIの完成を示しません。5問固定や旧モード用補助関数の注意点は[再利用ガイド](references/prototype/README.md)を参照してください。
 
+## CI と検証
+
+PR と `main` push（および手動実行）で GitHub Actions が次を実行します。赤の PR はマージしません。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+pnpm test:ref
+```
+
+Node は `.node-version`、pnpm は `packageManager` で固定します。CI は pnpm を直接呼び、Taskfile は使いません。
+
 ## デザインと参考作品
 
 本人の目標は、漢字でGO!のように敵が出題する構成、リズム天国のような「お手本を聴いて返す」遊び、Just Shapes & Beatsを参考にした見た目です。作品の画像・音楽・キャラクターを素材として収録していません。
