@@ -3,7 +3,7 @@ id: T36
 title: "実通信の GameClient を作り仮UIのモード切替と実入力を接続する"
 status: 未着手
 depends_on: T34, T35
-issue: ""
+issue: "#67 https://github.com/mutyuki/MorseRhythm/issues/67"
 assignee: ""
 ---
 
