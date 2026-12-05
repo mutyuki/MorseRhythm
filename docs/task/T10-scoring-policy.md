@@ -1,10 +1,10 @@
 ---
 id: T10
 title: "L-04: 現行互換の採点Policyを実装する"
-status: 未着手
+status: 完了
 depends_on: T09
 issue: "#20 https://github.com/mutyuki/MorseRhythm/issues/20"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 `packages/domain/src/scoring/` に `judge(startError, durationError, windows)`（両方の絶対値の最大が `perfectWindowMs` 以内でperfect、`closeWindowMs` 以内でclose、他はmiss）と系列整列（参照実装の動的計画法と同じコスト式・同じ同点時の優先順）を移植し、`PrototypeCompatibleScoringPolicy` として実装する。個人得点は `clamp(round(100 × (perfect + 0.5×close − extra) / 正解音数), 0, 100)`。判定幅は設定スナップショットから受け取り、`0.05`/`0.1`/`50`/`100` をソースに直書きしない。開始時刻の補正は開始にのみ適用し保持時間へ二重適用しない。空譜面はコンテンツ検証側で拒否済みだが、防御として0除算せずエラーを返す。UIへ渡すのは判定結果と得点で、閾値・整列は公開しない。

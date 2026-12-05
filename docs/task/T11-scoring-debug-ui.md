@@ -1,10 +1,10 @@
 ---
 id: T11
 title: "L-04: 採点を試せる仮UI（正解・ズレ・抜け・余分）を作る"
-status: 未着手
+status: 完了
 depends_on: T10
 issue: "#22 https://github.com/mutyuki/MorseRhythm/issues/22"
-assignee: ""
+assignee: "Issue Developer"
 ---
 ## 内容
 仮UIの参加者面に、演奏パターンを選ぶテスト操作（正解入力／開始+100msズレ／1音抜け／空入力／余分な入力）を置き、選択した入力列を `GameClient` 経由で提出して、音ごとの判定（perfect/close/miss/extra）と100点満点の得点を表示する。採点は `PrototypeCompatibleScoringPolicy` の結果だけを読み、UI側で閾値比較・再計算・得点式の複製をしない（`debug-ui` から `@morse/domain/scoring` を import しないことをテストで確認）。テスト入力の生成は `tests/support/` か `apps/web/src/debug-ui/test-inputs.ts` に閉じ、製品の入力経路（T16）と混ぜない。
