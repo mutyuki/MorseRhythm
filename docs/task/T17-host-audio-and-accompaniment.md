@@ -3,7 +3,7 @@ id: T17
 title: "L-07: ホスト音声（お手本・伴奏クリック）と実入力を仮UIへ接続する"
 status: 未着手
 depends_on: T16
-issue: ""
+issue: "#45 https://github.com/mutyuki/MorseRhythm/issues/45"
 assignee: ""
 ---
 ## 内容
