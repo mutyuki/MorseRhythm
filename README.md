@@ -111,3 +111,7 @@ pnpm dlx @go-task/cli@3.55.0 ci
 本人の目標は、漢字でGO!のように敵が出題する構成、リズム天国のような「お手本を聴いて返す」遊び、Just Shapes & Beatsを参考にした見た目です。作品の画像・音楽・キャラクターを素材として収録していません。
 
 参照先と意図、まだ決めないレイアウト・配色・演出は[デザインの意図と参考資料](docs/design/design-intent.md)にまとめています。
+
+## ローカルHTTPSでの試遊
+
+同一LANのPCホスト＋スマホ参加者で試す手順は `docs/runbook/local-https.md`、確認範囲と未検証項目は `docs/verification/local-play-20261206.md` を参照。公開・契約・デプロイは行わない。

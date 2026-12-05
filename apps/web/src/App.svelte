@@ -8,6 +8,7 @@
     createDebugBattle,
   } from "./bootstrap/debug-battle.js";
   import { connectRealClient } from "./bootstrap/real-client.js";
+  import type { RealClientDiagnostics } from "./bootstrap/real-client.js";
   import { serverOrigin } from "./bootstrap/server-config.js";
   import {
     type DebugConfigInfo,
@@ -41,6 +42,7 @@
   let deviceCode = $state("");
   let deviceStatus = $state<"idle" | "connecting" | "error">("idle");
   let deviceStop: (() => void) | null = null;
+  let deviceDiagnostics: RealClientDiagnostics | null = $state(null);
 
   let mode: Mode = $state("mock");
   let hostView: GameView = $state(battle.status().host);
@@ -84,6 +86,9 @@
       battle = bundle.controller;
       deviceStatus = "idle";
       refresh();
+      setTimeout(() => {
+        deviceDiagnostics = bundle.diagnostics();
+      }, 1500);
     } catch {
       deviceStatus = "error";
     }
@@ -267,6 +272,7 @@
   />
   <RealRoomPanel />
   <DiagnosticsPanel
+    measured={deviceDiagnostics}
     {config}
     {clockNowMs}
     onAdvance={advanceFakeClock}

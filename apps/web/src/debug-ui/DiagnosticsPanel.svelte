@@ -11,6 +11,7 @@
     config,
     selection,
     clockNowMs,
+    measured = null,
     onAdvance,
     onReset,
   }: {
@@ -18,6 +19,12 @@
     config: DebugConfigInfo;
     selection: DebugSelectionInfo;
     clockNowMs: number;
+    measured?: {
+      readonly clockOffsetMs: number | null;
+      readonly rttMs: number | null;
+      readonly submitDeadlineServerMonoMs: number | null;
+      readonly syncQuality: string;
+    } | null;
     onAdvance: () => void;
     onReset: () => void;
   } = $props();
@@ -44,7 +51,19 @@
     接続: {view.connection}（実通信はL-08で実装）
   </p>
 
+  <p class="hint">以下はテスト用の遅延注入です（実測値とは別）。</p>
   <DelayControls bind:values={delay} />
+  {#if measured}
+    <table>
+      <caption>実測の同期・期限（実通信）</caption>
+      <tbody>
+        <tr><th scope="row">RTT</th><td>{measured.rttMs === null ? "—" : `${Math.round(measured.rttMs)} ms`}</td></tr>
+        <tr><th scope="row">時計オフセット</th><td>{measured.clockOffsetMs === null ? "—" : `${Math.round(measured.clockOffsetMs)} ms`}</td></tr>
+        <tr><th scope="row">同期品質</th><td>{measured.syncQuality}</td></tr>
+        <tr><th scope="row">提出期限</th><td>{measured.submitDeadlineServerMonoMs === null ? "—" : `${Math.round(measured.submitDeadlineServerMonoMs)} ms`}</td></tr>
+      </tbody>
+    </table>
+  {/if}
   <table>
     <caption>同期・遅延の診断（表示専用。採点は発生時刻基準）</caption>
     <tbody>

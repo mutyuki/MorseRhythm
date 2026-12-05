@@ -109,13 +109,13 @@ export const IMPLEMENTATION_STAGES: readonly ImplementationStage[] =
       id: "L-10",
       label: "時計同期と予約",
       summary: "ClockProbe、ClockModel、将来時刻予約",
-      state: "未着手",
+      state: "実装中",
     },
     {
       id: "L-11",
       label: "携帯回線での検証",
       summary: "HTTPS/WSS公開構成と実機試遊",
-      state: "未着手",
+      state: "実装中",
     },
     {
       id: "L-12",
