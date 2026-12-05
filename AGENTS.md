@@ -30,6 +30,7 @@ Read `README.md`, `docs/handoff.md`, and all documents linked from `docs/design/
 - Historical five-round selection and song-mode helpers are reference-only. The new battle has a configurable maximum of 20 rounds.
 - Use type-safe, accessible code and Ultracite/Biome conventions when establishing the new workspace.
 - Run checks appropriate to each change. Record manual steps, expected results, and unverified devices.
+- CI must pass on the PR before merge; do not merge a red PR.
 - Report completed task IDs, contract changes, checks, debug UI startup instructions, and remaining work. Passing reference tests does not mean the cooperative game is implemented.
 
 ## Communication
