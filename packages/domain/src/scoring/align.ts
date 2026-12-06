@@ -1,9 +1,11 @@
+import type { PatternMark } from "../morse/pattern.ts";
 import type { JudgedNote, ScoringWindows } from "../policies/scoring-policy.ts";
-import { judge } from "./judge.ts";
+import { effectiveDurationErrorMs, judge } from "./judge.ts";
 
 /** 整列対象の音。時刻はms。 */
 export interface TimedNote {
   readonly durationMs: number;
+  readonly mark?: PatternMark;
   readonly startMs: number;
 }
 
@@ -31,7 +33,13 @@ function matchCost(expected: TimedNote, actual: TimedNote): number {
   if (startError > START_TOLERANCE_MS) {
     return FAR_MATCH_COST;
   }
-  const durationError = Math.abs(expected.durationMs - actual.durationMs);
+  const durationError = Math.abs(
+    effectiveDurationErrorMs(
+      actual.durationMs,
+      expected.durationMs,
+      expected.mark
+    )
+  );
   return Math.min(MAX_MATCH_COST, (startError + durationError) / COST_SCALE_MS);
 }
 
@@ -118,7 +126,11 @@ function backtrack(
           noteIndex: row - 1,
           verdict: judge(
             actualNote.startMs - expectedNote.startMs,
-            actualNote.durationMs - expectedNote.durationMs,
+            effectiveDurationErrorMs(
+              actualNote.durationMs,
+              expectedNote.durationMs,
+              expectedNote.mark
+            ),
             windows
           ),
         });

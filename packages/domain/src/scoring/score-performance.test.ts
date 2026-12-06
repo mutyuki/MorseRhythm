@@ -117,7 +117,7 @@ describe("演奏の採点", () => {
   it("長押しの長さも比較する", () => {
     const tooLong = exact.map((note) => ({
       ...note,
-      durationMs: note.durationMs + 150,
+      durationMs: note.durationMs + 300,
     }));
     const result = scorePerformance({
       pattern: pattern.pattern,
@@ -128,6 +128,71 @@ describe("演奏の採点", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.score.score).toBe(0);
+    }
+  });
+
+  it("スマホの短タップ(30ms)や自然な長押し(250ms/500ms)はperfectになる", () => {
+    const mobilePlayed = NOTES.map((note, index) => {
+      const dashDurationMs = index % 2 === 0 ? 250 : 500;
+      return {
+        durationMs: note.mark === "dot" ? 30 : dashDurationMs,
+        startMs: note.startUnits * UNIT_MS,
+      };
+    });
+    const result = scorePerformance({
+      pattern: pattern.pattern,
+      played: mobilePlayed,
+      timing: scoring,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.score.score).toBe(100);
+      expect(result.score.perfect).toBe(NOTES.length);
+      expect(result.score.miss).toBe(0);
+      expect(result.score.extra).toBe(0);
+    }
+  });
+
+  it("短点と長点を取り違えた演奏はmissになる", () => {
+    const swapped = NOTES.map((note) => ({
+      durationMs: note.mark === "dot" ? 375 : 125,
+      startMs: note.startUnits * UNIT_MS,
+    }));
+    const result = scorePerformance({
+      pattern: pattern.pattern,
+      played: swapped,
+      timing: scoring,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.score.score).toBe(0);
+      expect(result.score.miss).toBe(NOTES.length);
+    }
+  });
+
+  it("余分な入力の減点は0.35倍に緩和され、1回の誤タップで致命傷にならない", () => {
+    const fourNote = createPattern("は", TIMING);
+    if (!fourNote.ok) {
+      throw new Error("テスト譜面を作れません");
+    }
+    const base = fourNote.pattern.notes.map((note) => ({
+      durationMs: note.durationUnits * UNIT_MS,
+      startMs: note.startUnits * UNIT_MS,
+    }));
+    const withOneExtra = [...base, { durationMs: 40, startMs: 3000 }];
+    const result = scorePerformance({
+      pattern: fourNote.pattern,
+      played: withOneExtra,
+      timing: scoring,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.score.perfect).toBe(4);
+      expect(result.score.extra).toBe(1);
+      expect(result.score.score).toBe(91);
     }
   });
 

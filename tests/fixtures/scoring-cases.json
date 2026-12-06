@@ -145,7 +145,7 @@
       ],
       "offsetMs": 0,
       "expected": {
-        "score": 88,
+        "score": 96,
         "perfect": 8,
         "close": 0,
         "miss": 0,
@@ -190,10 +190,10 @@
       ],
       "offsetMs": 0,
       "expected": {
-        "score": 0,
-        "perfect": 0,
-        "close": 0,
-        "miss": 8,
+        "score": 94,
+        "perfect": 7,
+        "close": 1,
+        "miss": 0,
         "extra": 0
       }
     },
