@@ -4,6 +4,7 @@ import type {
   Pattern,
   PlayerId,
   RoomId,
+  RoundId,
   ScoreBreakdown,
   ScoringPolicy,
   ScoringWindows,
@@ -22,6 +23,7 @@ import type {
   BattlePhase,
   GameView,
   PlayerView,
+  SubmissionState,
 } from "../client/contracts.ts";
 import type { AudioReadinessPort } from "../ports/audio-readiness.ts";
 import type {
@@ -264,12 +266,40 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       (participant) => participant.session.connected
     );
 
+  const pruneDisconnectedParticipants = () => {
+    for (const [id, participant] of participants) {
+      if (!participant.session.connected) {
+        participants.delete(id);
+      }
+    }
+  };
+
+  const submissionStateOf = (playerId: PlayerId): SubmissionState => {
+    const phase = state.battle?.phase ?? "lobby";
+    if (!state.started || phase === "lobby" || phase === "ended") {
+      return "idle";
+    }
+    if (!state.eligible.includes(playerId)) {
+      return "excluded";
+    }
+    if (state.submissions.has(playerId)) {
+      return "submitted";
+    }
+    if (phase === "perform" || phase === "collect") {
+      return "recording";
+    }
+    return "idle";
+  };
+
   const playerViews = (selfOnly: PlayerId | null): PlayerView[] => {
     const visible = selfOnly
       ? [...participants.values()].filter(
           (participant) => participant.playerId === selfOnly
         )
-      : [...participants.values()];
+      : [...participants.values()].sort(
+          (left, right) =>
+            Number(right.session.connected) - Number(left.session.connected)
+        );
     return visible.map((participant) => ({
       avatarShape: participant.avatarShape,
       avatarCoreShape: participant.avatarCoreShape,
@@ -281,9 +311,17 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       displayName: participant.displayName,
       playerId: participant.playerId,
       score: participant.score,
-      submission: state.started ? "idle" : "idle",
+      submission: submissionStateOf(participant.playerId),
       totalScore: participant.totalScore,
     }));
+  };
+
+  const lastDamageOf = (): number | null => {
+    const damage = state.battle?.lastResolution?.damage;
+    if (!damage) {
+      return null;
+    }
+    return Number((damage.numerator / damage.denominator).toFixed(1));
   };
 
   const displayBossHpOf = (): number => {
@@ -382,7 +420,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       boss: {
         bossId: "boss",
         hp: displayBossHp,
-        lastDamage: null,
+        lastDamage: lastDamageOf(),
         maxHp: options.maxHp,
       },
       connection: session.connected ? "online" : "offline",
@@ -503,55 +541,35 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     });
   };
 
-  const prepareRound = () => {
-    if (!state.battle) {
-      return;
+  const clearAllScores = () => {
+    for (const participant of participants.values()) {
+      participant.score = null;
     }
-    const roundId = asRoundId(`round-${state.roundIndex + 1}`);
-    const current = state.battle;
-    const prepared = runCommand(current, {
-      roundId,
-      type: "prepare_round",
-    });
-    if (!prepared) {
-      return;
-    }
+  };
 
-    const eligible = connectedParticipants()
+  const selectEligiblePlayers = (
+    connected: readonly Participant[]
+  ): readonly PlayerId[] => {
+    const readyIds = connected
       .filter((participant) => participant.ready)
       .map((participant) => participant.playerId);
-    const assignmentResult = assignRound(
-      {
-        assignmentPolicyId,
-        difficultyPolicyId,
-        epoch: options.epoch,
-        players: eligible,
-        questions: activeQuestions.map((question) => ({
-          frameUnits: question.frameUnits,
-          patternId: question.patternId,
-          questionId: question.questionId,
-          units: question.units,
-        })),
-        roundIndex: state.roundIndex,
-      },
-      { assignmentPolicies: policies, difficultyPolicies: difficulties }
-    );
-    if (!assignmentResult.ok) {
-      return;
+    if (readyIds.length > 0) {
+      return readyIds;
     }
-
-    for (const participant of participants.values()) {
-      if (eligible.includes(participant.playerId)) {
-        participant.pendingNextRound = false;
-      } else {
-        participant.pendingNextRound = true;
-      }
+    for (const participant of connected) {
+      participant.ready = true;
     }
+    return connected.map((participant) => participant.playerId);
+  };
 
+  const buildRoundSchedule = (
+    eligible: readonly PlayerId[],
+    assignments: ReadonlyMap<PlayerId, Assignment>
+  ): RoundSchedule => {
     const unitMs = 60_000 / options.bpm / 4;
     const frameUnits = Math.max(
       ...eligible.map((playerId) => {
-        const assignment = assignmentResult.assignments.get(playerId);
+        const assignment = assignments.get(playerId);
         const question = activeQuestions.find(
           (candidate) => candidate.questionId === assignment?.questionId
         );
@@ -569,14 +587,59 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     const countInEndsAtMs = startsAtMs + 4 * 4 * unitMs;
     const exampleEndsAtMs = countInEndsAtMs + frameUnits * unitMs;
     const performEndsAtMs = exampleEndsAtMs + frameUnits * unitMs;
-    const schedule: RoundSchedule = {
+    return {
       collectEndsAtMs: performEndsAtMs + (options.collectGraceMs ?? 500),
       countInEndsAtMs,
       exampleEndsAtMs,
       performEndsAtMs,
       startsAtMs,
     };
+  };
 
+  const prepareRound = (): boolean => {
+    if (!state.battle) {
+      return false;
+    }
+    const connected = connectedParticipants();
+    if (connected.length === 0) {
+      finishIfEveryoneLeft();
+      return false;
+    }
+    const eligible = selectEligiblePlayers(connected);
+    const roundId = asRoundId(`round-${state.roundIndex + 1}`);
+    const prepared = runCommand(state.battle, {
+      roundId,
+      type: "prepare_round",
+    });
+    if (!prepared) {
+      return false;
+    }
+
+    const assignmentResult = assignRound(
+      {
+        assignmentPolicyId,
+        difficultyPolicyId,
+        epoch: options.epoch,
+        players: eligible,
+        questions: activeQuestions.map((question) => ({
+          frameUnits: question.frameUnits,
+          patternId: question.patternId,
+          questionId: question.questionId,
+          units: question.units,
+        })),
+        roundIndex: state.roundIndex,
+      },
+      { assignmentPolicies: policies, difficultyPolicies: difficulties }
+    );
+    if (!assignmentResult.ok) {
+      return false;
+    }
+
+    for (const participant of participants.values()) {
+      participant.pendingNextRound = !eligible.includes(participant.playerId);
+    }
+
+    const schedule = buildRoundSchedule(eligible, assignmentResult.assignments);
     state = {
       ...state,
       assignments: assignmentResult.assignments,
@@ -590,40 +653,22 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       schedule,
       submissions: new Map(),
     };
+    return true;
   };
 
   let battleCounter = 1;
   const currentBattleId = () => asBattleId(`battle-${battleCounter}`);
 
-  const resolveCurrentRound = () => {
-    const roundId = state.battle?.roundId;
-    if (!(state.battle && roundId)) {
-      return;
-    }
-    const included = state.eligible.filter(
-      (playerId) => participants.get(playerId)?.session.connected === true
-    );
-    const excluded = state.eligible.filter(
-      (playerId) => !included.includes(playerId)
-    );
-    if (included.length === 0) {
-      finishIfEveryoneLeft();
-      return;
-    }
-    const scores = included.map(
-      (playerId) => state.submissions.get(playerId)?.score ?? 0
-    );
-    const result = runCommand(state.battle, {
-      revision: state.battle.revision + 1,
-      roundId,
-      scores,
-      type: "resolve_round",
-    });
-    if (!result) {
-      return;
-    }
-
+  const applyRoundScores = (
+    included: readonly PlayerId[],
+    scores: readonly number[]
+  ): Map<PlayerId, number> => {
     const lastScores = new Map<PlayerId, number>();
+    for (const participant of participants.values()) {
+      if (!included.includes(participant.playerId)) {
+        participant.score = null;
+      }
+    }
     included.forEach((playerId, index) => {
       const value = scores[index] ?? 0;
       lastScores.set(playerId, value);
@@ -633,15 +678,23 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         participant.totalScore += value;
       }
     });
+    return lastScores;
+  };
 
+  const buildResolvedEvent = (
+    result: BattleState,
+    roundId: RoundId,
+    included: readonly PlayerId[],
+    excluded: readonly PlayerId[],
+    scores: readonly number[]
+  ): ServerMessage => {
     const damage = result.lastResolution?.damage ?? {
       denominator: 1,
       numerator: 0,
     };
     const hpBefore = result.lastResolution?.hpBefore ?? damage;
     const hpAfter = result.lastResolution?.hpAfter ?? damage;
-    const { progress } = result;
-    const resolvedEvent: ServerMessage = {
+    return {
       event: {
         battleId: currentBattleId(),
         epoch: options.epoch,
@@ -686,17 +739,74 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       },
       type: "event",
     };
+  };
+
+  const recoverEmptyRound = () => {
+    if (!state.battle) {
+      return;
+    }
+    if (connectedParticipants().length === 0) {
+      finishIfEveryoneLeft();
+      return;
+    }
+    clearAllScores();
+    state = {
+      ...state,
+      battle: { ...state.battle, phase: "prepare" },
+    };
+    if (prepareRound()) {
+      broadcast();
+    } else {
+      endBattle("all_players_disconnected");
+    }
+  };
+
+  const resolveCurrentRound = () => {
+    const roundId = state.battle?.roundId;
+    if (!(state.battle && roundId)) {
+      return;
+    }
+    const included = state.eligible.filter(
+      (playerId) => participants.get(playerId)?.session.connected === true
+    );
+    if (included.length === 0) {
+      recoverEmptyRound();
+      return;
+    }
+    const excluded = state.eligible.filter(
+      (playerId) => !included.includes(playerId)
+    );
+    const scores = included.map(
+      (playerId) => state.submissions.get(playerId)?.score ?? 0
+    );
+    const result = runCommand(state.battle, {
+      revision: state.battle.revision + 1,
+      roundId,
+      scores,
+      type: "resolve_round",
+    });
+    if (!result) {
+      return;
+    }
+
+    const lastScores = applyRoundScores(included, scores);
+    const resolvedEvent = buildResolvedEvent(
+      result,
+      roundId,
+      included,
+      excluded,
+      scores
+    );
 
     state = { ...state, battle: result, lastScores };
-    const ongoing = progress.outcome === "ongoing";
+    const ongoing = result.progress.outcome === "ongoing";
     broadcast();
     for (const session of sessions.values()) {
       if (session.connected) {
         send(session, resolvedEvent);
       }
     }
-    if (ongoing) {
-      prepareRound();
+    if (ongoing && prepareRound()) {
       broadcast();
     }
   };
@@ -726,6 +836,34 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     }
   };
 
+  const emitNoteJudged = (
+    session: Session,
+    playerId: PlayerId,
+    score: ScoreBreakdown,
+    inputSequence: number
+  ) => {
+    const verdict =
+      score.judgments.find(
+        (judgment) => judgment.inputIndex === inputSequence - 1
+      )?.verdict ?? "miss";
+    send(session, {
+      event: {
+        battleId: currentBattleId(),
+        epoch: options.epoch,
+        eventId: `note-${playerId}-${state.battle?.roundId ?? ""}-${inputSequence}`,
+        inputSequence,
+        occurredAtServerMonoMs: asServerMonoMs(now()),
+        playerId,
+        revision: state.revision,
+        roundId: state.battle?.roundId ?? null,
+        serverMonoMs: asServerMonoMs(now()),
+        type: "note_judged",
+        verdict,
+      } as never,
+      type: "event",
+    });
+  };
+
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: メッセージ種別ごとの分岐を1箇所に保つ
   const handle = (session: Session, message: ClientMessage) => {
     switch (message.type) {
@@ -752,11 +890,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           return;
         }
         if (!state.started || state.battle?.phase === "ended") {
-          for (const [id, participant] of participants) {
-            if (!participant.session.connected) {
-              participants.delete(id);
-            }
-          }
+          pruneDisconnectedParticipants();
         } else if (participants.size >= options.maxPlayers) {
           for (const [id, participant] of participants) {
             if (
@@ -776,7 +910,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           avatarShape: message.avatarShape ?? "square",
           avatarCoreShape: message.avatarCoreShape ?? "circle",
           displayName: message.displayName ?? "参加者",
-          pendingNextRound: state.started && state.battle?.phase !== "ended",
+          pendingNextRound: state.started,
           playerId,
           ready: false,
           score: null,
@@ -832,36 +966,10 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           return;
         }
         const restarting = state.battle?.phase === "ended";
-        if (restarting) {
-          if (options.selectQuestions) {
-            activeQuestions = options.selectQuestions();
-          }
-          for (const [id, participant] of participants) {
-            if (!participant.session.connected) {
-              participants.delete(id);
-            }
-          }
-          battleCounter += 1;
-          for (const participant of connectedParticipants()) {
-            participant.ready = true;
-            participant.score = null;
-            participant.totalScore = 0;
-          }
-          state = {
-            ...state,
-            assignments: new Map(),
-            eligible: [],
-            lastInputCounts: new Map(),
-            lastScores: new Map(),
-            roundIndex: 0,
-            schedule: null,
-            submissions: new Map(),
-          };
-        }
         const condition = checkStartConditions({
           audioReady: audioEnabled,
           participants: connectedParticipants().map((participant) => ({
-            ready: participant.ready,
+            ready: restarting ? true : participant.ready,
           })),
         });
         if (!condition.ok) {
@@ -879,7 +987,33 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           reply(session, message.requestId, "INVALID_PHASE");
           return;
         }
-        state = { ...state, battle: started, started: true };
+        pruneDisconnectedParticipants();
+        if (restarting) {
+          if (options.selectQuestions) {
+            activeQuestions = options.selectQuestions();
+          }
+          battleCounter += 1;
+        }
+        for (const participant of connectedParticipants()) {
+          if (restarting) {
+            participant.ready = true;
+          }
+          participant.pendingNextRound = false;
+          participant.score = null;
+          participant.totalScore = 0;
+        }
+        state = {
+          ...state,
+          assignments: new Map(),
+          battle: started,
+          eligible: [],
+          lastInputCounts: new Map(),
+          lastScores: new Map(),
+          roundIndex: 0,
+          schedule: null,
+          started: true,
+          submissions: new Map(),
+        };
         prepareRound();
         reply(session, message.requestId);
         broadcast();
@@ -946,41 +1080,31 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           reply(session, message.requestId, scored.error);
           return;
         }
-        state.submissions.set(participant.playerId, scored.score);
         const previousCount =
           state.lastInputCounts.get(participant.playerId) ?? 0;
-        if (message.played.length > previousCount) {
-          const verdict =
-            scored.score.judgments.find(
-              (judgment) => judgment.inputIndex === message.played.length - 1
-            )?.verdict ?? "miss";
-          send(session, {
-            event: {
-              battleId: currentBattleId(),
-              epoch: options.epoch,
-              eventId: `note-${participant.playerId}-${state.battle?.roundId ?? ""}-${message.played.length}`,
-              inputSequence: message.played.length,
-              occurredAtServerMonoMs: asServerMonoMs(now()),
-              playerId: participant.playerId,
-              revision: state.revision,
-              roundId: state.battle?.roundId ?? null,
-              serverMonoMs: asServerMonoMs(now()),
-              type: "note_judged",
-              verdict,
-            } as never,
-            type: "event",
-          });
+        const wasSubmitted = state.submissions.has(participant.playerId);
+        if (message.played.length >= previousCount) {
+          state.submissions.set(participant.playerId, scored.score);
+          if (message.played.length > previousCount) {
+            emitNoteJudged(
+              session,
+              participant.playerId,
+              scored.score,
+              message.played.length
+            );
+          }
+          state.lastInputCounts.set(
+            participant.playerId,
+            message.played.length
+          );
         }
-        state.lastInputCounts.set(participant.playerId, message.played.length);
         reply(session, message.requestId);
-        broadcast();
+        if (!wasSubmitted && state.submissions.has(participant.playerId)) {
+          broadcast();
+        }
         if (
-          state.eligible.every((playerId) => state.submissions.has(playerId)) &&
-          !(
-            options.now &&
-            state.schedule &&
-            now() < state.schedule.performEndsAtMs
-          )
+          !(options.now && state.schedule) &&
+          state.eligible.every((playerId) => state.submissions.has(playerId))
         ) {
           resolveCurrentRound();
         }
@@ -998,6 +1122,9 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           if (participant) {
             participant.session.connected = false;
           }
+        }
+        if (!state.started || state.battle?.phase === "ended") {
+          pruneDisconnectedParticipants();
         }
         reply(session, message.requestId);
         broadcast();
@@ -1018,6 +1145,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       battle.phase === "count_in" &&
       nowServerMonoMs >= schedule.countInEndsAtMs
     ) {
+      clearAllScores();
       state = { ...state, battle: { ...battle, phase: "example" } };
       broadcast();
       return;
@@ -1082,11 +1210,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
   });
 
   const resetToLobbyState = () => {
-    for (const [id, participant] of participants) {
-      if (!participant.session.connected) {
-        participants.delete(id);
-      }
-    }
+    pruneDisconnectedParticipants();
     if (options.selectQuestions) {
       activeQuestions = options.selectQuestions();
     }
