@@ -6,6 +6,8 @@ export interface SeatPlayer {
   readonly includedInRound: boolean;
   readonly pendingNextRound: boolean;
   readonly playerId: string;
+  readonly score?: number | null;
+  readonly submission?: string;
 }
 
 export type SeatStatus = "disconnected" | "pending" | "excluded" | "normal";
