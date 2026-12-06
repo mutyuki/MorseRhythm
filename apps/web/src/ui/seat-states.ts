@@ -1,4 +1,5 @@
 export interface SeatPlayer {
+  readonly avatarCoreShape?: "square" | "triangle" | "circle";
   readonly avatarShape: "square" | "triangle" | "circle";
   readonly connection: "offline" | "connecting" | "online" | "reconnecting";
   readonly displayName: string | null;

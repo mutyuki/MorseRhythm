@@ -289,6 +289,7 @@ export function createWebSocketTransport(
         protocol = {
           ...envelope(),
           avatarShape: message.avatarShape ?? "square",
+          avatarCoreShape: message.avatarCoreShape ?? "circle",
           requestId: message.requestId,
           displayName: message.displayName ?? "参加者",
           roomCode: message.roomCode,

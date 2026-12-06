@@ -10,6 +10,36 @@ export type HostScene =
   | "attack"
   | "ended";
 
+/** 発音予約済みの区間は通知到着ではなく、同じ絶対時刻から描画する。 */
+export function timedSceneOf(
+  view: GameView | null,
+  serverNowMs: number
+): HostScene {
+  const round = view?.round;
+  if (
+    !(
+      view &&
+      round?.example &&
+      ["count_in", "example", "perform"].includes(view.phase)
+    )
+  ) {
+    return sceneOf(view?.phase ?? "lobby");
+  }
+  const inputStart = round.inputWindow.startsAtServerMonoMs;
+  const exampleStart =
+    inputStart - (round.example.frameUnits * 60_000) / round.bpm / 4;
+  if (serverNowMs < exampleStart) {
+    return "count_in";
+  }
+  if (serverNowMs < inputStart) {
+    return "example";
+  }
+  if (serverNowMs < round.inputWindow.endsAtServerMonoMs) {
+    return "perform";
+  }
+  return "collect";
+}
+
 export function sceneOf(phase: GameView["phase"]): HostScene {
   switch (phase) {
     case "lobby":

@@ -40,6 +40,7 @@ export const AVATAR_SHAPES = ["square", "triangle", "circle"] as const;
 export type AvatarShape = (typeof AVATAR_SHAPES)[number];
 
 export interface JoinRoomMessage extends MessageEnvelope {
+  readonly avatarCoreShape?: AvatarShape;
   readonly avatarShape: AvatarShape;
   readonly displayName: string;
   readonly roomCode: string;

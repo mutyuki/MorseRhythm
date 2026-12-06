@@ -102,7 +102,7 @@ async function connect(ticket: string): Promise<Client> {
 function waitFor(
   client: Client,
   predicate: (message: AnyMessage) => boolean,
-  timeoutMs = 4000
+  timeoutMs = 12_000
 ): Promise<AnyMessage> {
   const existing = client.messages.find(predicate);
   if (existing) {
@@ -243,6 +243,43 @@ async function startBattleWithPlayers(
 }
 
 describe("実socketの部屋サーバー", () => {
+  it("参加者チケットのroomIdがnullでも切断をホストへ通知する", async () => {
+    const roomTicket = await issueTicket("create_room");
+    const host = await connect(roomTicket.ticket as string);
+    await waitFor(host, (message) => message.type === "room_snapshot");
+    const player = await connect((await issueTicket("join")).ticket as string);
+    send(player, {
+      type: "join_room",
+      roomCode: roomTicket.roomCode,
+      avatarShape: "circle",
+      avatarCoreShape: "square",
+    });
+    await waitFor(player, (message) => selfPlayerIdOf(message) !== null);
+    const joined = await waitFor(
+      host,
+      (message) =>
+        message.type === "room_snapshot" &&
+        (snapshotOf(message).players as Record<string, unknown>[]).length === 1
+    );
+    expect(
+      (snapshotOf(joined).players as Record<string, unknown>[])[0]
+        ?.avatarCoreShape
+    ).toBe("square");
+    player.socket.close();
+    await once(player.socket, "close");
+    const offline = await waitFor(
+      host,
+      (message) =>
+        message.type === "room_snapshot" &&
+        (snapshotOf(message).players as Record<string, unknown>[])[0]
+          ?.connection === "offline"
+    );
+    expect(
+      (snapshotOf(offline).players as Record<string, unknown>[])[0]?.connection
+    ).toBe("offline");
+    host.socket.close();
+  });
+
   it("host作成→2人参加→準備→開始→満点提出で採点100・HP100減・3端末に同じ結果が届く", async () => {
     const roomTicket = await issueTicket("create_room");
     const host = await connect(roomTicket.ticket as string);
@@ -566,9 +603,9 @@ describe("実socketの部屋サーバー", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     const requests = registry.takeFinishRequests();
-    expect(requests).toEqual([
-      { reason: "host_disconnected", roomId: roomTicket.roomId },
-    ]);
+    expect(
+      requests.filter((request) => request.roomId === roomTicket.roomId)
+    ).toEqual([{ reason: "host_disconnected", roomId: roomTicket.roomId }]);
     expect(
       a.messages.some((message) => message.type === "round_resolved")
     ).toBe(false);

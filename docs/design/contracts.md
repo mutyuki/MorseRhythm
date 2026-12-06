@@ -180,7 +180,7 @@ estimatedServerTime = clientTime + serverMinusClient
 `AudioOutputPort`は`prepare / schedule / stop / readiness`を持ち、`AccompanimentPlan`を音声時計の絶対時刻へ予約する。実装は`AccompanimentRenderer`に分ける。
 
 - 論理層は拍グリッドと役割（`accent / weak / countIn`）だけを渡す。音色名、周波数、波形、音量、音源パスをdomain・application・protocolへ入れない。
-- 実行環境の`soundMap`が役割IDを合成音または音源ファイルへ対応させる。既定は合成クリック。
+- 実行環境の`soundMap`が役割IDを合成音または音源ファイルへ対応させる。既定は合成キック。戦闘中は入力・集計・問題間も同一の拍グリッドを継続し、お手本も同じ絶対音声時計へ予約する。`schedule_committed`だけで各問題を一度予約し、`round_scheduled`との二重予約をしない。
 - 音源へ差し替えるときは`soundMap`または`AccompanimentRenderer`の実装を起動処理で入れ替える。`GameClient`・`RoundPlan`・採点・UIの型は変えない。
 - 差し替え後も、拍の時刻と強弱の並びは`AccompanimentPlan`が正本。レンダラーの都合で拍位置を変えない。
 - 予約失敗・停止は実行異常として診断に残し、採点結果を書き換えない。

@@ -161,10 +161,17 @@ describe("WebSocket アップグレード", () => {
     await once(client, "open");
     const closed = once(client, "close");
     child.kill("SIGTERM");
-    const [code] = (await once(child, "exit")) as [number];
+    const [code, signal] = (await once(child, "exit")) as [
+      number | null,
+      string | null,
+    ];
     await closed;
 
-    expect(code).toBe(0);
+    if (process.platform === "win32") {
+      expect(signal).toBe("SIGTERM");
+    } else {
+      expect(code).toBe(0);
+    }
     rmSync(webDist, { force: true, recursive: true });
   }, 20_000);
 });

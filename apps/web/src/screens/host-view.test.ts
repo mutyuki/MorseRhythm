@@ -1,3 +1,5 @@
+import type { GameView } from "@morse/application";
+import { createFixtureClient } from "@morse/application";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,10 +7,27 @@ import {
   resultLabel,
   sceneOf,
   startReasonText,
+  timedSceneOf,
   verdictSummary,
 } from "./host-view.js";
 
 describe("ホスト画面の段階", () => {
+  it("フェーズ通知が遅れても音声と同じ時刻でお手本・入力を描画する", () => {
+    const view = {
+      ...createFixtureClient().getSnapshot(),
+      phase: "count_in",
+      round: {
+        bpm: 120,
+        example: { frameUnits: 32 },
+        inputWindow: { startsAtServerMonoMs: 7000, endsAtServerMonoMs: 11_000 },
+      },
+    } as GameView;
+    expect(timedSceneOf(view, 2999)).toBe("count_in");
+    expect(timedSceneOf(view, 3000)).toBe("example");
+    expect(timedSceneOf(view, 7000)).toBe("perform");
+    expect(timedSceneOf(view, 11_000)).toBe("collect");
+    expect(timedSceneOf({ ...view, phase: "ended" }, 7000)).toBe("ended");
+  });
   it("フェーズをH1〜H6の場面へ割り当てる", () => {
     expect(sceneOf("lobby")).toBe("lobby");
     expect(sceneOf("prepare")).toBe("entry");

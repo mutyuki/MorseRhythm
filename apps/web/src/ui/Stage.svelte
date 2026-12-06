@@ -1,9 +1,22 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   let { children }: { children?: import("svelte").Snippet } = $props();
+  let stage: HTMLDivElement;
+  let scaleX = $state(1);
+  let scaleY = $state(1);
+  onMount(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      scaleX = entry.contentRect.width / 1280;
+      scaleY = entry.contentRect.height / 720;
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  });
 </script>
 
-<div class="stage">
-  <div class="layer">{@render children?.()}</div>
+<div bind:this={stage} class="stage">
+  <div class="layer" style:transform={`scale(${scaleX}, ${scaleY})`}>{@render children?.()}</div>
 </div>
 
 <style>
@@ -15,8 +28,8 @@
   .stage {
     position: relative;
     box-sizing: border-box;
-    width: min(100vw, calc(100dvh * 16 / 9));
-    height: min(100dvh, calc(100vw * 9 / 16));
+    width: 100vw;
+    height: 100dvh;
     margin: 0 auto;
     overflow: hidden;
     container-type: size;
@@ -31,6 +44,5 @@
     width: 1280px;
     height: 720px;
     transform-origin: top left;
-    transform: scale(calc(min(100vw, calc(100dvh * 16 / 9)) / 1280));
   }
 </style>

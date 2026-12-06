@@ -172,10 +172,11 @@ export function createGameClient(
         request({ requestId: nextRequestId(), type: "enable_host_audio" })
       );
     },
-    joinRoom: (roomCode, displayName, avatarShape) =>
+    joinRoom: (roomCode, displayName, avatarShape, avatarCoreShape) =>
       options.role === "participant"
         ? request({
             avatarShape: avatarShape ?? "square",
+            avatarCoreShape: avatarCoreShape ?? "circle",
             ...(displayName === undefined ? {} : { displayName }),
             requestId: nextRequestId(),
             roomCode,

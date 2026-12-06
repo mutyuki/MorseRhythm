@@ -489,6 +489,15 @@ function validateBody(
         errors.push({ code: "INVALID_NAME", path: "displayName" });
       }
       const { avatarShape } = raw;
+      const avatarCoreShape = raw.avatarCoreShape ?? "circle";
+      if (
+        avatarCoreShape !== "square" &&
+        avatarCoreShape !== "triangle" &&
+        avatarCoreShape !== "circle"
+      ) {
+        errors.push({ code: "INVALID_AVATAR", path: "avatarCoreShape" });
+        return null;
+      }
       if (
         avatarShape !== "square" &&
         avatarShape !== "triangle" &&
@@ -501,7 +510,13 @@ function validateBody(
         (avatarShape === "square" ||
           avatarShape === "triangle" ||
           avatarShape === "circle")
-        ? { ...baseOf(type, envelope), avatarShape, displayName, roomCode }
+        ? {
+            ...baseOf(type, envelope),
+            avatarShape,
+            ...(raw.avatarCoreShape === undefined ? {} : { avatarCoreShape }),
+            displayName,
+            roomCode,
+          }
         : null;
     }
     case "clock_probe": {

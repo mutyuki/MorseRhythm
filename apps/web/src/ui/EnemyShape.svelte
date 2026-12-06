@@ -1,49 +1,37 @@
 <script lang="ts">
-  import { exampleRadius, enemyBand, enemyInnerRadius } from "./metrics.js";
-
   let {
     hp,
     maxHp,
     shape = "circle",
-    elapsedNotes = 0,
-    totalNotes = 0,
+    coreRadius = 26,
   }: {
     hp: number;
     maxHp: number;
     shape?: "square" | "triangle" | "circle";
-    elapsedNotes?: number;
-    totalNotes?: number;
+    coreRadius?: number;
   } = $props();
 
-  const band = $derived(enemyBand(hp, maxHp));
-  const inner = $derived(enemyInnerRadius(hp, maxHp));
-  const dot = $derived(exampleRadius(elapsedNotes, totalNotes));
+  const ratio = $derived(maxHp > 0 ? Math.min(1, Math.max(0, hp / maxHp)) : 0);
+  const inner = $derived(145 + (1 - ratio) * 70);
 </script>
 
 <svg aria-hidden="true" class="enemy" viewBox="0 0 460 460">
   {#if shape === "square"}
-    <rect class="outline" height="396" width="396" x="32" y="32" />
-    <rect class="void" height={inner * 2} width={inner * 2} x={230 - inner} y={230 - inner} />
+    <polygon class="outline" points="230,4 456,230 230,456 4,230" />
   {:else if shape === "triangle"}
-    <polygon class="outline" points="230,26 434,392 26,392" />
-    <polygon class="void" points={`230,${230 - inner} ${230 + inner},${230 + inner * 0.85} ${230 - inner},${230 + inner * 0.85}`} />
+    <polygon class="outline" points="230,4 425.722741,343 34.277259,343" />
   {:else}
-    <circle class="outline" cx="230" cy="230" r="198" />
-    <circle class="void" cx="230" cy="230" r={inner} />
+    <circle class="outline" cx="230" cy="230" r="226" />
   {/if}
-  <circle class="track" cx="230" cy="230" r="105" />
-  <circle class="ring" cx="230" cy="230" r="78" />
-  <circle class="dot" cx="230" cy="230" r={dot} />
-  <circle class="hp" cx="230" cy="230" r="198" stroke-width={band} />
+  <circle class="void" cx="230" cy="230" r={shape === "triangle" ? inner * 0.72 : inner} />
+  <circle class="track" cx="230" cy="230" r="65" />
+  <circle class="dot" cx="230" cy="230" r={coreRadius} />
 </svg>
 
 <style>
   .enemy { width: 460px; height: 460px; display: block; }
-  .outline, .void, .track, .ring, .hp { fill: none; stroke: var(--mr-enemy); }
-  .outline, .void { stroke: var(--mr-enemy); }
+  .outline { fill: var(--mr-enemy); }
   .void { fill: var(--mr-bg); stroke: none; }
-  .track { stroke: var(--mr-enemy); opacity: 0.6; }
-  .ring { stroke: var(--mr-ink); stroke-width: 2px; }
+  .track { fill: var(--mr-enemy); }
   .dot { fill: var(--mr-ink); }
-  .hp { stroke: var(--mr-enemy); }
 </style>

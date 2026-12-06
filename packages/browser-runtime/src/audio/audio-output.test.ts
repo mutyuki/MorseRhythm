@@ -21,6 +21,10 @@ import { ALTERNATE_SOUND_MAP, DEFAULT_SOUND_MAP } from "./sound-map.ts";
 class FakeParam implements AudioParamLike {
   value = 0;
   readonly calls: { at: number; value: number }[] = [];
+  readonly ramps: { at: number; value: number }[] = [];
+  exponentialRampToValueAtTime(value: number, at: number): void {
+    this.ramps.push({ at, value });
+  }
   setValueAtTime(value: number, at: number): void {
     this.value = value;
     this.calls.push({ at, value });
@@ -235,7 +239,13 @@ describe("音声出力", () => {
     const starts = (context: FakeContext) =>
       context.oscillators.map((oscillator) => oscillator.startedAt);
     expect(starts(alternateContext)).toEqual(starts(defaultContext));
-    expect(defaultContext.oscillators[0]?.frequency.calls[0]?.value).toBe(880);
+    expect(defaultContext.oscillators[0]?.frequency.calls[0]?.value).toBe(150);
+    expect(defaultContext.oscillators[0]?.frequency.ramps).toEqual([
+      { at: 10.18, value: 45 },
+    ]);
+    expect(defaultContext.gains[0]?.gain.ramps).toEqual([
+      { at: 10.18, value: 0.0001 },
+    ]);
     expect(alternateContext.oscillators[0]?.frequency.calls[0]?.value).toBe(
       220
     );

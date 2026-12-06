@@ -169,10 +169,12 @@ describe("Taskfile のパリティ", () => {
 
   it("status キャッシュと CI の task 呼び出しを検出する", () => {
     const input = readInputs();
-    const taskfile = input.taskfile.replace(
-      "  typecheck:\n",
-      "  typecheck:\n    status:\n      - test -f .cache\n"
-    );
+    const taskfile = input.taskfile
+      .replaceAll("\r\n", "\n")
+      .replace(
+        "  typecheck:\n",
+        "  typecheck:\n    status:\n      - test -f .cache\n"
+      );
     const workflow = input.workflow.replace("pnpm build", "task build");
 
     const violations = findParityViolations({
