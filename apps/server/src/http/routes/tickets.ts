@@ -1,9 +1,48 @@
+import { timingSafeEqual } from "node:crypto";
+
 import { Hono } from "hono";
 
 import type { RoomRegistry } from "../../ws/room-registry.ts";
 
 interface TicketBody {
   readonly kind?: unknown;
+}
+
+function matchesSecret(actual: string | undefined, expected: string): boolean {
+  if (!actual) {
+    return false;
+  }
+  const actualBuf = Buffer.from(actual);
+  const expectedBuf = Buffer.from(expected);
+  return (
+    actualBuf.length === expectedBuf.length &&
+    timingSafeEqual(actualBuf, expectedBuf)
+  );
+}
+
+function isHostRequestAllowed(req: {
+  header: (name: string) => string | undefined;
+  query: (name: string) => string | undefined;
+}): boolean {
+  if (
+    process.env.HOST_LOCAL_ONLY === "1" &&
+    (req.header("cf-connecting-ip") !== undefined ||
+      req.header("x-forwarded-for") !== undefined)
+  ) {
+    return false;
+  }
+
+  const hostSecret = process.env.HOST_SECRET;
+  if (hostSecret) {
+    const matched =
+      matchesSecret(req.header("x-host-secret"), hostSecret) ||
+      matchesSecret(req.query("hostKey"), hostSecret);
+    if (!matched) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**
@@ -14,14 +53,23 @@ export function createTicketRoutes(registry: RoomRegistry): Hono {
   const app = new Hono();
 
   app.post("/tickets", async (c) => {
-    let body: TicketBody;
+    let rawBody: unknown;
     try {
-      body = (await c.req.json()) as TicketBody;
+      rawBody = await c.req.json();
     } catch {
       return c.json({ error: "INVALID_BODY" }, 400);
     }
 
+    if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+      return c.json({ error: "INVALID_BODY" }, 400);
+    }
+
+    const body = rawBody as TicketBody;
+
     if (body.kind === "create_room") {
+      if (!isHostRequestAllowed(c.req)) {
+        return c.json({ error: "FORBIDDEN" }, 403);
+      }
       const { room, ticket } = registry.createRoom();
       return c.json({
         expiresAtMs: ticket.expiresAtMs,

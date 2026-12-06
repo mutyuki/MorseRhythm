@@ -31,6 +31,6 @@
   <section class="screen">
     <h1>MorseRhythm</h1>
     <p>ページが見つかりません。</p>
-    <p><a href="/">ホームへ戻る</a></p>
+    <p>参加用のQRコードを読み直してください。</p>
   </section>
 {/if}

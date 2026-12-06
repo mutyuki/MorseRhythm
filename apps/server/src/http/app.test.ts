@@ -4,7 +4,9 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { createRoomRegistry } from "../ws/room-registry.ts";
 import { createApp } from "./app.ts";
+import { createTicketRoutes } from "./routes/tickets.ts";
 
 const SECRET_WORDS = /secret|password|token/iu;
 
@@ -136,5 +138,160 @@ describe("HTTP 入口", () => {
     expect(JSON.parse(body)).toEqual({ error: "internal_error" });
     expect(body).not.toContain("boom");
     expect(body).not.toContain("Error");
+  });
+
+  it("SPAフォールバックはHEADを受け付け、index.htmlをキャッシュする", async () => {
+    const dir = makeWebDist();
+    const app = appWith(dir);
+
+    rmSync(join(dir, "index.html"));
+
+    const head = await app.request("/join/ABC123", {
+      headers: { accept: "text/html" },
+      method: "HEAD",
+    });
+    expect(head.status).toBe(200);
+
+    const get = await app.request("/join/ABC123", {
+      headers: { accept: "text/html" },
+    });
+    expect(get.status).toBe(200);
+    expect(await get.text()).toContain("debug ui");
+  });
+
+  it("POST /tickets で JSON null を受け取っても 500 にならず 400 INVALID_BODY を返す", async () => {
+    const app = createApp({
+      api: createTicketRoutes(createRoomRegistry()),
+      ports: { authorizeUpgrade: () => true },
+      webDistPath: "/nonexistent",
+    });
+
+    const response = await app.request("/tickets", {
+      body: "null",
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "INVALID_BODY" });
+  });
+
+  it("HOST_LOCAL_ONLY=1 のとき転送ヘッダー付きの create_room を 403 で拒否し、join は許可する", async () => {
+    const prevLocalOnly = process.env.HOST_LOCAL_ONLY;
+    const prevSecret = process.env.HOST_SECRET;
+    process.env.HOST_LOCAL_ONLY = "1";
+    delete process.env.HOST_SECRET;
+    try {
+      const app = createApp({
+        api: createTicketRoutes(createRoomRegistry()),
+        ports: { authorizeUpgrade: () => true },
+        webDistPath: "/nonexistent",
+      });
+
+      const viaCf = await app.request("/tickets", {
+        body: JSON.stringify({ kind: "create_room" }),
+        headers: {
+          "cf-connecting-ip": "203.0.113.10",
+          "content-type": "application/json",
+        },
+        method: "POST",
+      });
+      expect(viaCf.status).toBe(403);
+      expect(await viaCf.json()).toEqual({ error: "FORBIDDEN" });
+
+      const viaXff = await app.request("/tickets", {
+        body: JSON.stringify({ kind: "create_room" }),
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "203.0.113.10",
+        },
+        method: "POST",
+      });
+      expect(viaXff.status).toBe(403);
+      expect(await viaXff.json()).toEqual({ error: "FORBIDDEN" });
+
+      const localCreate = await app.request("/tickets", {
+        body: JSON.stringify({ kind: "create_room" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      expect(localCreate.status).toBe(200);
+
+      const tunnelJoin = await app.request("/tickets", {
+        body: JSON.stringify({ kind: "join" }),
+        headers: {
+          "cf-connecting-ip": "203.0.113.10",
+          "content-type": "application/json",
+        },
+        method: "POST",
+      });
+      expect(tunnelJoin.status).toBe(200);
+    } finally {
+      if (prevLocalOnly === undefined) {
+        delete process.env.HOST_LOCAL_ONLY;
+      } else {
+        process.env.HOST_LOCAL_ONLY = prevLocalOnly;
+      }
+      if (prevSecret === undefined) {
+        delete process.env.HOST_SECRET;
+      } else {
+        process.env.HOST_SECRET = prevSecret;
+      }
+    }
+  });
+
+  it("HOST_SECRET 設定時は x-host-secret または hostKey 一致時だけ create_room を許可する", async () => {
+    const prevLocalOnly = process.env.HOST_LOCAL_ONLY;
+    const prevSecret = process.env.HOST_SECRET;
+    delete process.env.HOST_LOCAL_ONLY;
+    process.env.HOST_SECRET = "booth-secret-123";
+    try {
+      const app = createApp({
+        api: createTicketRoutes(createRoomRegistry()),
+        ports: { authorizeUpgrade: () => true },
+        webDistPath: "/nonexistent",
+      });
+
+      const denied = await app.request("/tickets", {
+        body: JSON.stringify({ kind: "create_room" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      expect(denied.status).toBe(403);
+
+      const viaHeader = await app.request("/tickets", {
+        body: JSON.stringify({ kind: "create_room" }),
+        headers: {
+          "content-type": "application/json",
+          "x-host-secret": "booth-secret-123",
+        },
+        method: "POST",
+      });
+      expect(viaHeader.status).toBe(200);
+
+      const viaQuery = await app.request("/tickets?hostKey=booth-secret-123", {
+        body: JSON.stringify({ kind: "create_room" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      expect(viaQuery.status).toBe(200);
+
+      const joinWithoutSecret = await app.request("/tickets", {
+        body: JSON.stringify({ kind: "join" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      expect(joinWithoutSecret.status).toBe(200);
+    } finally {
+      if (prevLocalOnly === undefined) {
+        delete process.env.HOST_LOCAL_ONLY;
+      } else {
+        process.env.HOST_LOCAL_ONLY = prevLocalOnly;
+      }
+      if (prevSecret === undefined) {
+        delete process.env.HOST_SECRET;
+      } else {
+        process.env.HOST_SECRET = prevSecret;
+      }
+    }
   });
 });

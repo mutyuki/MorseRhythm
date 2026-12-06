@@ -20,11 +20,79 @@ export interface StartServerOptions {
   readonly webDistPath?: string;
 }
 
+const HEARTBEAT_INTERVAL_MS = 10_000;
+const MAX_MISSED_PONGS = 3;
+const WS_OPEN_STATE = 1;
+
+function startTickLoop(registry: RoomRegistry): NodeJS.Timeout {
+  const tick = setInterval(() => {
+    const now = registry.now();
+    for (const room of registry.listRooms()) {
+      try {
+        room.engine.advance(now);
+      } catch (error) {
+        console.error("[tick advance error]", error);
+      }
+    }
+    for (const request of registry.takeFinishRequests()) {
+      try {
+        registry.getRoom(request.roomId)?.engine.endBattle(request.reason);
+      } catch (error) {
+        console.error("[tick finish error]", error);
+      }
+    }
+  }, 25);
+  tick.unref();
+  return tick;
+}
+
+function attachHeartbeat(wss: WebSocketServer): NodeJS.Timeout {
+  // 4GやCloudflare Tunnelの一時的な揺らぎを許容しつつ、無応答の回線断は確実に閉じる。
+  const missedPongs = new Map<unknown, number>();
+  wss.on("connection", (socket) => {
+    // @hono/node-server のハンドラー登録前の microtask 窓での未処理例外を防ぐ。
+    socket.on("error", () => undefined);
+    const resetMissed = () => {
+      missedPongs.set(socket, 0);
+    };
+    missedPongs.set(socket, 0);
+    socket.on("pong", resetMissed);
+    socket.on("message", resetMissed);
+    socket.on("close", () => missedPongs.delete(socket));
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const socket of wss.clients) {
+      try {
+        const missed = missedPongs.get(socket) ?? 0;
+        if (missed >= MAX_MISSED_PONGS) {
+          missedPongs.delete(socket);
+          socket.terminate();
+          continue;
+        }
+        missedPongs.set(socket, missed + 1);
+        if (socket.readyState === WS_OPEN_STATE) {
+          socket.ping();
+        }
+      } catch (error) {
+        console.error("[heartbeat error]", error);
+      }
+    }
+  }, HEARTBEAT_INTERVAL_MS);
+  heartbeat.unref();
+  return heartbeat;
+}
+
 /** HTTP と WebSocket の起動、停止だけを持つ入口。ゲーム処理は持たない。 */
 export function startServer(options: StartServerOptions = {}) {
   const wss = new WebSocketServer({
+    handleProtocols: (protocols) =>
+      protocols.has("morse.v1") ? "morse.v1" : false,
     maxPayload: 64 * 1024,
     noServer: true,
+  });
+  wss.on("error", (error) => {
+    console.error("[wss error]", error);
   });
   const registry =
     options.registry ??
@@ -59,6 +127,10 @@ export function startServer(options: StartServerOptions = {}) {
     ...(tlsConfig ? tlsConfig : {}),
   });
 
+  server.on("error", (error) => {
+    console.error("[server error]", error);
+  });
+
   server.on("listening", () => {
     const address = server.address();
     const port =
@@ -69,34 +141,8 @@ export function startServer(options: StartServerOptions = {}) {
     );
   });
 
-  const tick = setInterval(() => {
-    const now = registry.now();
-    for (const room of registry.listRooms()) {
-      room.engine.advance(now);
-    }
-    for (const request of registry.takeFinishRequests()) {
-      registry.getRoom(request.roomId)?.engine.endBattle(request.reason);
-    }
-  }, 25);
-  tick.unref();
-
-  // TCPが閉じない回線断も検出し、切断者を再戦の対象へ残さない。
-  const awaitingPong = new Set<unknown>();
-  wss.on("connection", (socket) => {
-    socket.on("pong", () => awaitingPong.delete(socket));
-    socket.on("close", () => awaitingPong.delete(socket));
-  });
-  const heartbeat = setInterval(() => {
-    for (const socket of wss.clients) {
-      if (awaitingPong.has(socket)) {
-        socket.terminate();
-      } else {
-        awaitingPong.add(socket);
-        socket.ping();
-      }
-    }
-  }, 5000);
-  heartbeat.unref();
+  const tick = startTickLoop(registry);
+  const heartbeat = attachHeartbeat(wss);
 
   const shutdown = () => {
     clearInterval(tick);
