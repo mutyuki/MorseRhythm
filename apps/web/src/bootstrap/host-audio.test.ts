@@ -58,7 +58,10 @@ function setup() {
   return { audio, host: createHostAudio(audio, () => Date.now()) };
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("戦闘を通した拍の予約", () => {
   it("音声準備前の通知を予約済みにせず、準備後に同じ問題を予約する", () => {
@@ -89,12 +92,29 @@ describe("戦闘を通した拍の予約", () => {
     for (let index = 1; index < times.length; index += 1) {
       expect((times[index] ?? 0) - (times[index - 1] ?? 0)).toBeCloseTo(0.5);
     }
-    expect(calls.slice(0, 5).map(([plan]) => plan.beats[0]?.role)).toEqual([
+    expect(calls.slice(0, 9).map(([plan]) => plan.beats[0]?.role)).toEqual([
+      "countIn",
+      "countIn",
+      "countIn",
+      "countIn",
       "accent",
       "weak",
       "weak",
       "weak",
       "accent",
+    ]);
+    const round2CountInRoles = calls
+      .filter(
+        ([, options]) =>
+          options.startsAtAudioSeconds >= 13.49 &&
+          options.startsAtAudioSeconds < 15.49
+      )
+      .map(([plan]) => plan.beats[0]?.role);
+    expect(round2CountInRoles).toEqual([
+      "countIn",
+      "countIn",
+      "countIn",
+      "countIn",
     ]);
     expect(audio.scheduleExample).toHaveBeenCalledTimes(2);
     expect(
@@ -107,6 +127,88 @@ describe("戦闘を通した拍の予約", () => {
     vi.advanceTimersByTime(3000);
     expect(audio.schedule).toHaveBeenCalledTimes(count);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("audioOffsetMsクエリでoriginを補正し、範囲外は-300..500msにクランプする", () => {
+    vi.stubGlobal("location", { search: "?audioOffsetMs=120" });
+    const first = setup();
+    first.host.commit(view(), 1500);
+    expect(
+      vi.mocked(first.audio.scheduleExample).mock.calls[0]?.[1]
+        .startsAtAudioSeconds
+    ).toBeCloseTo(3.38);
+    first.host.stop();
+
+    vi.stubGlobal("location", { search: "?audioOffsetMs=999" });
+    const clampedHigh = setup();
+    clampedHigh.host.commit(view(), 1500);
+    expect(
+      vi.mocked(clampedHigh.audio.scheduleExample).mock.calls[0]?.[1]
+        .startsAtAudioSeconds
+    ).toBeCloseTo(3.0);
+    clampedHigh.host.stop();
+
+    vi.stubGlobal("location", { search: "?audioOffsetMs=-999" });
+    const clampedLow = setup();
+    clampedLow.host.commit(view(), 1500);
+    expect(
+      vi.mocked(clampedLow.audio.scheduleExample).mock.calls[0]?.[1]
+        .startsAtAudioSeconds
+    ).toBeCloseTo(3.8);
+    clampedLow.host.stop();
+  });
+
+  it("0.25秒を超えるドリフトを検知するとoriginを再アンカーする", () => {
+    vi.useFakeTimers();
+    let audioDriftSeconds = 0;
+    const audio: AudioOutput = {
+      activeNodeCount: () => 0,
+      audioTimeSeconds: () => Date.now() / 1000 + audioDriftSeconds,
+      dispose: vi.fn(),
+      prepare: async () => "ready",
+      readiness: () => "ready",
+      schedule: vi.fn(() => ({ ok: true as const })),
+      scheduledCount: () => 0,
+      scheduleExample: vi.fn(() => ({ ok: true as const })),
+      stop: vi.fn(),
+    };
+    vi.setSystemTime(1000);
+    const host = createHostAudio(audio, () => Date.now());
+    host.commit(view(), 1500);
+    vi.advanceTimersByTime(1000);
+    audioDriftSeconds = 0.4;
+    host.commit(view(13_500, "round-2"), 13_500);
+    expect(
+      vi.mocked(audio.scheduleExample).mock.calls[1]?.[1].startsAtAudioSeconds
+    ).toBeCloseTo(15.9);
+    host.stop();
+  });
+
+  it("outcome=wonでendedへ遷移したときだけ拍停止後に3音の勝利モチーフを1回鳴らす", () => {
+    const { audio, host } = setup();
+    host.commit(view(), 1500);
+    vi.advanceTimersByTime(1000);
+
+    host.update({ ...view(), outcome: "won", phase: "ended" });
+    expect(audio.stop).toHaveBeenCalledOnce();
+    expect(audio.scheduleExample).toHaveBeenCalledTimes(2);
+    const [, victoryCall] = vi.mocked(audio.scheduleExample).mock.calls;
+    expect(victoryCall?.[0]).toHaveLength(3);
+
+    // 同じended状態の再通知では再発音・途中停止しない。
+    host.update({ ...view(), outcome: "won", phase: "ended" });
+    expect(audio.stop).toHaveBeenCalledOnce();
+    expect(audio.scheduleExample).toHaveBeenCalledTimes(2);
+    host.stop();
+  });
+
+  it("outcome=lostでendedへ遷移しても勝利モチーフは鳴らさない", () => {
+    const { audio, host } = setup();
+    host.commit(view(), 1500);
+    host.update({ ...view(), outcome: "lost", phase: "ended" });
+    expect(audio.stop).toHaveBeenCalledOnce();
+    expect(audio.scheduleExample).toHaveBeenCalledOnce();
+    host.stop();
   });
 
   it.each(["ended", "offline"])(

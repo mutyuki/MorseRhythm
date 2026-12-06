@@ -4,6 +4,7 @@ import type { AccompanimentBeatRole } from "@morse/domain";
 export interface ClickSoundSpec {
   readonly durationSeconds: number;
   readonly endFrequency?: number;
+  readonly envelope?: "percussive" | "sustain";
   readonly frequency: number;
   readonly gain: number;
   readonly type: "sawtooth" | "sine" | "square" | "triangle";
@@ -13,28 +14,34 @@ export interface ClickSoundSpec {
 export type SoundMap = Readonly<Record<AccompanimentBeatRole, ClickSoundSpec>> &
   Readonly<{ example?: ClickSoundSpec }>;
 
-/** 4/4の基準音は低いキック。1拍目だけ強くし、お手本と音域を分ける。 */
+/** 4/4の基準音は低いキック、カウントインは高いリム音、お手本は持続三角波で聞き分ける。 */
 export const DEFAULT_SOUND_MAP: SoundMap = {
   accent: {
     durationSeconds: 0.18,
-    frequency: 150,
     endFrequency: 45,
-    gain: 0.7,
+    frequency: 150,
+    gain: 0.5,
     type: "sine",
   },
   countIn: {
-    durationSeconds: 0.18,
-    frequency: 150,
-    endFrequency: 45,
-    gain: 0.5,
-    type: "sine",
+    durationSeconds: 0.06,
+    endFrequency: 520,
+    frequency: 880,
+    gain: 0.42,
+    type: "triangle",
   },
-  example: { durationSeconds: 0.09, frequency: 740, gain: 0.4, type: "sine" },
+  example: {
+    durationSeconds: 0.09,
+    envelope: "sustain",
+    frequency: 740,
+    gain: 0.38,
+    type: "triangle",
+  },
   weak: {
     durationSeconds: 0.18,
-    frequency: 150,
     endFrequency: 45,
-    gain: 0.5,
+    frequency: 150,
+    gain: 0.35,
     type: "sine",
   },
 };
