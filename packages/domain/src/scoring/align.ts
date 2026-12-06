@@ -28,9 +28,13 @@ const MAX_MATCH_COST = 1.9;
 const FAR_MATCH_COST = 3;
 const INSERT_COST = 1;
 
-function matchCost(expected: TimedNote, actual: TimedNote): number {
+function matchCost(
+  expected: TimedNote,
+  actual: TimedNote,
+  startToleranceMs: number
+): number {
   const startError = Math.abs(expected.startMs - actual.startMs);
-  if (startError > START_TOLERANCE_MS) {
+  if (startError > startToleranceMs) {
     return FAR_MATCH_COST;
   }
   const durationError = Math.abs(
@@ -48,10 +52,12 @@ function fillCell(
   currentRow: Cell[],
   column: number,
   expected: TimedNote,
-  actual: TimedNote
+  actual: TimedNote,
+  startToleranceMs: number
 ): Cell {
   const match =
-    (previousRow[column - 1]?.cost ?? 0) + matchCost(expected, actual);
+    (previousRow[column - 1]?.cost ?? 0) +
+    matchCost(expected, actual, startToleranceMs);
   const missing = (previousRow[column]?.cost ?? 0) + INSERT_COST;
   const extra = (currentRow[column - 1]?.cost ?? 0) + INSERT_COST;
   const best = Math.min(match, missing, extra);
@@ -68,7 +74,8 @@ function fillCell(
 
 function fillRows(
   expected: readonly TimedNote[],
-  actual: readonly TimedNote[]
+  actual: readonly TimedNote[],
+  startToleranceMs: number
 ): Cell[][] {
   const rows: Cell[][] = [
     [
@@ -93,7 +100,8 @@ function fillRows(
           currentRow,
           column,
           expectedNote,
-          actualNote
+          actualNote,
+          startToleranceMs
         );
       }
     }
@@ -153,7 +161,13 @@ function backtrack(
 export function align(
   expected: readonly TimedNote[],
   actual: readonly TimedNote[],
-  windows: ScoringWindows
+  windows: ScoringWindows,
+  startToleranceMs = START_TOLERANCE_MS
 ): Alignment {
-  return backtrack(fillRows(expected, actual), expected, actual, windows);
+  return backtrack(
+    fillRows(expected, actual, startToleranceMs),
+    expected,
+    actual,
+    windows
+  );
 }

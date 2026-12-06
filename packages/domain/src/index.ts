@@ -5,6 +5,17 @@ export type {
   AccompanimentTimeSignature,
 } from "./accompaniment/accompaniment-plan.ts";
 export { ACCOMPANIMENT_BEAT_ROLES } from "./accompaniment/accompaniment-plan.ts";
+export type {
+  ComboSyncDamagePolicy,
+  ComboSyncRoundBreakdown,
+  ComboSyncRoundInput,
+  ComboSyncRoundResult,
+} from "./battle/combo-damage.ts";
+export {
+  COMBO_SYNC_DAMAGE_POLICY_ID,
+  calculateComboSyncRound,
+  createComboSyncDamagePolicy,
+} from "./battle/combo-damage.ts";
 export type { RoundDamage, RoundDamageResult } from "./battle/damage.ts";
 export { roundDamage } from "./battle/damage.ts";
 export type { Fraction } from "./battle/fraction.ts";
@@ -134,6 +145,11 @@ export {
   createSharedAssignmentPolicy,
   SHARED_ASSIGNMENT_POLICY_ID,
 } from "./policies/shared-assignment-policy.ts";
+export {
+  createFestivalScoringPolicy,
+  FESTIVAL_SCORING_POLICY_ID,
+  scoreFestivalPerformance,
+} from "./scoring/festival-policy.ts";
 export {
   createPrototypeCompatibleScoringPolicy,
   PROTOTYPE_COMPATIBLE_SCORING_POLICY_ID,
