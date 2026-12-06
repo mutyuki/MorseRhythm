@@ -84,43 +84,40 @@ export function createRealClient(
   );
   let disposed = false;
   let clockReady: Promise<void> | null = null;
+  const probeOnce = async (): Promise<ClockSample | null> => {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      if (disposed) {
+        return null;
+      }
+      try {
+        // biome-ignore lint/performance/noAwaitInLoops: 標本の間隔を空ける
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (disposed) {
+          return null;
+        }
+        return await transport.clockProbe();
+      } catch {
+        // 接続確立前は再試行する
+      }
+    }
+    return null;
+  };
   const probe = async () => {
     const samples: ClockSample[] = [];
     for (let index = 0; index < 3; index += 1) {
-      if (disposed) {
+      // biome-ignore lint/performance/noAwaitInLoops: 標本を順番に取得する
+      const sample = await probeOnce();
+      if (!sample || disposed) {
         return;
       }
-      let lastError = false;
-      for (let attempt = 0; attempt < 10; attempt += 1) {
-        if (disposed) {
-          return;
-        }
-        try {
-          // biome-ignore lint/performance/noAwaitInLoops: 標本の間隔を空ける
-          await new Promise((resolve) => setTimeout(resolve, 250));
-          if (disposed) {
-            return;
-          }
-          samples.push(await transport.clockProbe());
-          if (disposed) {
-            return;
-          }
-          lastError = false;
-          break;
-        } catch {
-          lastError = true;
-        }
-      }
-      if (lastError || disposed) {
-        return;
-      }
+      samples.push(sample);
     }
     if (!disposed) {
       clockModel = buildClockModel(samples, { nowMs: performance.now() });
     }
   };
   const startProbe = (): Promise<void> => {
-    if (!clockReady && !disposed) {
+    if (!(clockReady || disposed)) {
       clockReady = probe();
     }
     return clockReady ?? Promise.resolve();

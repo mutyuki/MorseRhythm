@@ -458,52 +458,55 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     return connection;
   };
 
+  const enqueueActorFinishes = (state: RoomState) => {
+    for (const request of state.actor.finishRequests()) {
+      registry.enqueueFinishRequest({
+        reason: request.reason,
+        roomId: state.room.roomId,
+      });
+    }
+    state.actor.clearFinishRequests();
+  };
+
+  const handleDisconnect = (
+    socket: SocketPort,
+    ticket: TicketRecord | null
+  ) => {
+    const state = socketRooms.get(socket);
+    if (!state) {
+      return;
+    }
+    const connection = state.connections.get(socket);
+    connection?.transport.dispose();
+    state.connections.delete(socket);
+    socketRooms.delete(socket);
+    const isBattleActive =
+      state.currentPhase !== "lobby" && state.currentPhase !== "ended";
+    if (connection?.role === "host" || ticket?.role === "host") {
+      const hasOtherHost = [...state.connections.values()].some(
+        (conn) => conn.role === "host"
+      );
+      if (!hasOtherHost && isBattleActive) {
+        state.actor.disconnectHost();
+      }
+    } else if (connection?.playerId) {
+      state.actor.disconnectPlayer(asPlayerId(connection.playerId));
+    }
+    enqueueActorFinishes(state);
+    if (state.connections.size === 0 && isBattleActive) {
+      registry.enqueueFinishRequest({
+        reason: "all_players_disconnected",
+        roomId: state.room.roomId,
+      });
+    }
+  };
+
   const handlers = (identity: unknown): SocketHandlers => {
     const ticket = identity as TicketRecord | null;
 
     return {
       onClose: (_event, ws) => {
-        const socket = ws as SocketPort;
-        const state = socketRooms.get(socket);
-        if (!state) {
-          return;
-        }
-        const connection = state.connections.get(socket);
-        connection?.transport.dispose();
-        state.connections.delete(socket);
-        socketRooms.delete(socket);
-        if (connection?.role === "host" || ticket?.role === "host") {
-          const hasOtherHost = [...state.connections.values()].some(
-            (conn) => conn.role === "host"
-          );
-          const isBattleActive =
-            state.currentPhase !== "lobby" && state.currentPhase !== "ended";
-          if (!hasOtherHost && isBattleActive) {
-            state.actor.disconnectHost();
-          }
-        } else {
-          const playerId = connection?.playerId;
-          if (playerId) {
-            state.actor.disconnectPlayer(asPlayerId(playerId));
-          }
-        }
-        for (const request of state.actor.finishRequests()) {
-          registry.enqueueFinishRequest({
-            reason: request.reason,
-            roomId: state.room.roomId,
-          });
-        }
-        state.actor.clearFinishRequests();
-        if (
-          state.connections.size === 0 &&
-          state.currentPhase !== "lobby" &&
-          state.currentPhase !== "ended"
-        ) {
-          registry.enqueueFinishRequest({
-            reason: "all_players_disconnected",
-            roomId: state.room.roomId,
-          });
-        }
+        handleDisconnect(ws as SocketPort, ticket);
       },
       // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: 接続ごとの状態解決とメッセージ分岐を1箇所に保つ
       onMessage: (event, ws) => {
