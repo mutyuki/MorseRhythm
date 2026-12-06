@@ -125,7 +125,7 @@ export function createHostAudio(audio: AudioOutput, serverNow: () => number) {
     update: (view: GameView) => {
       const wasEnded = lastPhase === "ended";
       lastPhase = view.phase;
-      if (view.connection !== "online") {
+      if (view.phase === "lobby" || view.connection !== "online") {
         stop();
         return;
       }
@@ -150,6 +150,7 @@ export function createHostAudio(audio: AudioOutput, serverNow: () => number) {
       const { round } = view;
       if (
         !(round?.example && view.roundId) ||
+        view.phase === "lobby" ||
         view.phase === "ended" ||
         audio.readiness() !== "ready"
       ) {

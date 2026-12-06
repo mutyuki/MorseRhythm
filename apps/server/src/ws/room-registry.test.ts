@@ -82,6 +82,25 @@ describe("部屋レジストリとチケット", () => {
     expect(registry.takeFinishRequests()).toHaveLength(2);
     expect(registry.takeFinishRequests()).toHaveLength(0);
   });
+
+  it("configuredRoomCode と maxHp / maxRounds の上書きを反映する", () => {
+    const custom = createRoomRegistry({
+      maxHp: 600,
+      maxRounds: 12,
+      roomCode: "booth2",
+    });
+    expect(custom.configuredRoomCode()).toBe("BOOTH2");
+    const room = custom.findRoomByCode("BOOTH2");
+    expect(room).not.toBeNull();
+    expect(room?.engine.getStateSummary().maxHp).toBe(600);
+    expect(room?.engine.getStateSummary().bossHp).toBe(600);
+
+    const fallback = createRoomRegistry({ maxHp: -10, maxRounds: 0 });
+    expect(fallback.configuredRoomCode()).toBeNull();
+    expect(fallback.createRoom().room.engine.getStateSummary().maxHp).toBe(
+      1000
+    );
+  });
 });
 
 describe("接続チケットの取り出し", () => {

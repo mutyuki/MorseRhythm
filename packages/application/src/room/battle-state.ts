@@ -8,11 +8,12 @@ import { createBattleProgress } from "@morse/domain";
 
 import type { BattlePhase } from "../client/contracts.ts";
 
-/** 戦闘終了の理由。勝敗とネットワーク終了を区別する。 */
+/** 戦闘終了の理由。勝敗とネットワーク終了・運営中断を区別する。 */
 export type BattleTerminationReason =
   | BattleOutcome
   | "all_players_disconnected"
-  | "host_disconnected";
+  | "host_disconnected"
+  | "operator_aborted";
 
 /** 1ラウンド分の確定結果。同じコマンドの再実行でも同じIDを使う。 */
 export interface RoundResolution {

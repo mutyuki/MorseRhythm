@@ -4,6 +4,7 @@ import { serve } from "@hono/node-server";
 import { WebSocketServer } from "ws";
 import type { UpgradeAuthorizationPort } from "./http/app.ts";
 import { createApp } from "./http/app.ts";
+import { createAdminRoutes } from "./http/routes/admin.ts";
 import { createTicketRoutes } from "./http/routes/tickets.ts";
 import { createTlsServeConfig, tlsFilesFromEnv } from "./tls.ts";
 import { createConnectionAuth } from "./ws/connection-auth.ts";
@@ -23,6 +24,19 @@ export interface StartServerOptions {
 const HEARTBEAT_INTERVAL_MS = 10_000;
 const MAX_MISSED_PONGS = 3;
 const WS_OPEN_STATE = 1;
+const POSITIVE_INT_PATTERN = /^[1-9]\d*$/u;
+
+function parsePositiveIntEnv(value: string | undefined): number | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!POSITIVE_INT_PATTERN.test(trimmed)) {
+    return undefined;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
 
 function startTickLoop(registry: RoomRegistry): NodeJS.Timeout {
   const tick = setInterval(() => {
@@ -94,14 +108,19 @@ export function startServer(options: StartServerOptions = {}) {
   wss.on("error", (error) => {
     console.error("[wss error]", error);
   });
+  const maxHp = parsePositiveIntEnv(process.env.MAX_HP);
+  const maxRounds = parsePositiveIntEnv(process.env.MAX_ROUNDS);
   const registry =
     options.registry ??
-    createRoomRegistry(
-      process.env.ROOM_CODE ? { roomCode: process.env.ROOM_CODE } : {}
-    );
+    createRoomRegistry({
+      ...(process.env.ROOM_CODE ? { roomCode: process.env.ROOM_CODE } : {}),
+      ...(maxHp === undefined ? {} : { maxHp }),
+      ...(maxRounds === undefined ? {} : { maxRounds }),
+    });
   const auth = createConnectionAuth(registry);
   const service = createRoomService(registry);
   const app = createApp({
+    adminApi: createAdminRoutes(registry, service),
     api: createTicketRoutes(registry),
     ports: {
       // 実認証は短命チケット。テスト用に差し替え可能。

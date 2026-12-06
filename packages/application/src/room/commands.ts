@@ -1,9 +1,10 @@
 import type { PlayerId, RoundId } from "@morse/domain";
 
-/** ネットワーク終了の理由。勝敗は resolve の結果から決まる。 */
+/** ネットワーク終了・運営中断の理由。勝敗は resolve の結果から決まる。 */
 export type BattleEndCommandReason =
   | "all_players_disconnected"
-  | "host_disconnected";
+  | "host_disconnected"
+  | "operator_aborted";
 
 /** 戦闘へ投入するコマンド。 */
 export type BattleCommand =

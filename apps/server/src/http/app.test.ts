@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createRoomRegistry } from "../ws/room-registry.ts";
+import { createRoomService } from "../ws/room-route.ts";
 import { createApp } from "./app.ts";
+import { createAdminRoutes } from "./routes/admin.ts";
 import { createTicketRoutes } from "./routes/tickets.ts";
 
 const SECRET_WORDS = /secret|password|token/iu;
@@ -291,6 +293,156 @@ describe("HTTP 入口", () => {
         delete process.env.HOST_SECRET;
       } else {
         process.env.HOST_SECRET = prevSecret;
+      }
+    }
+  });
+
+  it("Admin API は SPA フォールバックより前に動作し、状態取得・運営操作を処理する", async () => {
+    const prevLocalOnly = process.env.HOST_LOCAL_ONLY;
+    const prevAdminToken = process.env.ADMIN_TOKEN;
+    delete process.env.HOST_LOCAL_ONLY;
+    delete process.env.ADMIN_TOKEN;
+    try {
+      const dir = makeWebDist();
+      const registry = createRoomRegistry({
+        maxHp: 500,
+        now: () => 12_345,
+        roomCode: "DEMO",
+      });
+      const service = createRoomService(registry);
+      const app = createApp({
+        adminApi: createAdminRoutes(registry, service),
+        api: createTicketRoutes(registry),
+        ports: { authorizeUpgrade: () => true },
+        webDistPath: dir,
+      });
+
+      const stateRes = await app.request("/api/admin/state", {
+        headers: { accept: "text/html, application/json" },
+      });
+      expect(stateRes.status).toBe(200);
+      const stateBody = (await stateRes.json()) as {
+        configuredRoomCode: string | null;
+        rooms: { maxHp: number; roomCode: string; roomId: string }[];
+        serverNowMs: number;
+      };
+      expect(stateBody.configuredRoomCode).toBe("DEMO");
+      expect(stateBody.serverNowMs).toBe(12_345);
+      expect(stateBody.rooms).toHaveLength(1);
+      expect(stateBody.rooms[0]?.maxHp).toBe(500);
+      const roomId = stateBody.rooms[0]?.roomId ?? "";
+
+      const abortRes = await app.request(`/api/admin/rooms/${roomId}/abort`, {
+        method: "POST",
+      });
+      expect(abortRes.status).toBe(200);
+      expect(await abortRes.json()).toEqual({ ok: true });
+
+      const lobbyRes = await app.request(
+        `/api/admin/rooms/${roomId}/return-to-lobby`,
+        { method: "POST" }
+      );
+      expect(lobbyRes.status).toBe(200);
+      expect(await lobbyRes.json()).toEqual({ ok: true });
+
+      const clearRes = await app.request(`/api/admin/rooms/${roomId}/clear`, {
+        method: "POST",
+      });
+      expect(clearRes.status).toBe(200);
+      expect(await clearRes.json()).toEqual({ evictedCount: 0, ok: true });
+
+      const badKick = await app.request(`/api/admin/rooms/${roomId}/kick`, {
+        body: JSON.stringify({}),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      expect(badKick.status).toBe(400);
+
+      const missingPlayer = await app.request(
+        `/api/admin/rooms/${roomId}/kick`,
+        {
+          body: JSON.stringify({ playerId: "player-999" }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        }
+      );
+      expect(missingPlayer.status).toBe(404);
+
+      const missingRoom = await app.request("/api/admin/rooms/unknown/clear", {
+        method: "POST",
+      });
+      expect(missingRoom.status).toBe(404);
+    } finally {
+      if (prevLocalOnly === undefined) {
+        delete process.env.HOST_LOCAL_ONLY;
+      } else {
+        process.env.HOST_LOCAL_ONLY = prevLocalOnly;
+      }
+      if (prevAdminToken === undefined) {
+        delete process.env.ADMIN_TOKEN;
+      } else {
+        process.env.ADMIN_TOKEN = prevAdminToken;
+      }
+    }
+  });
+
+  it("Admin API は ADMIN_TOKEN と HOST_LOCAL_ONLY=1 のガードを守る", async () => {
+    const prevLocalOnly = process.env.HOST_LOCAL_ONLY;
+    const prevAdminToken = process.env.ADMIN_TOKEN;
+    try {
+      const registry = createRoomRegistry({ roomCode: "SEC" });
+      const service = createRoomService(registry);
+      const app = createApp({
+        adminApi: createAdminRoutes(registry, service),
+        ports: { authorizeUpgrade: () => true },
+        webDistPath: "/nonexistent",
+      });
+
+      // HOST_LOCAL_ONLY=1 & ADMIN_TOKEN 未設定 -> プロキシ経由を 403、ローカルは 200
+      process.env.HOST_LOCAL_ONLY = "1";
+      delete process.env.ADMIN_TOKEN;
+      expect(
+        (
+          await app.request("/api/admin/state", {
+            headers: { "cf-connecting-ip": "203.0.113.10" },
+          })
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await app.request("/api/admin/state", {
+            headers: { "x-forwarded-for": "203.0.113.10" },
+          })
+        ).status
+      ).toBe(403);
+      expect((await app.request("/api/admin/state")).status).toBe(200);
+
+      // ADMIN_TOKEN 設定時 -> 未認証は 401、x-admin-token / ?token= 一致ならプロキシ経由でも 200
+      process.env.ADMIN_TOKEN = "ops-secret-42";
+      expect((await app.request("/api/admin/state")).status).toBe(401);
+      expect(
+        (
+          await app.request("/api/admin/state", {
+            headers: {
+              "cf-connecting-ip": "203.0.113.10",
+              "x-admin-token": "ops-secret-42",
+            },
+          })
+        ).status
+      ).toBe(200);
+      expect(
+        (await app.request("/api/admin/state?token=ops-secret-42")).status
+      ).toBe(200);
+    } finally {
+      if (prevLocalOnly === undefined) {
+        delete process.env.HOST_LOCAL_ONLY;
+      } else {
+        process.env.HOST_LOCAL_ONLY = prevLocalOnly;
+      }
+      if (prevAdminToken === undefined) {
+        delete process.env.ADMIN_TOKEN;
+      } else {
+        process.env.ADMIN_TOKEN = prevAdminToken;
       }
     }
   });

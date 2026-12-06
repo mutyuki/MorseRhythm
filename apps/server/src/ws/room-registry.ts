@@ -1,7 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { RoomEngine } from "@morse/application";
 import { createRoomEngine } from "@morse/application";
-import { DEFAULT_BATTLE_CONFIG, selectQuestions } from "@morse/content";
+import {
+  DEFAULT_BATTLE_CONFIG,
+  deriveMaxHp,
+  selectQuestions,
+  WORDS_V1_POOL,
+} from "@morse/content";
 import type { RoomId } from "@morse/domain";
 import {
   asRoomId,
@@ -44,6 +49,8 @@ export interface RoomHandle {
 }
 
 export interface RoomRegistry {
+  /** 環境変数等で固定指定された部屋コード。未設定なら null。 */
+  readonly configuredRoomCode: () => string | null;
   /** 部屋に紐づかない参加者用チケットを発行する。 */
   readonly createJoinTicket: () => JoinTicket;
   /** 部屋を作り、その部屋のホスト用チケットを発行する。 */
@@ -85,14 +92,11 @@ function seededRandom(seed: string): () => number {
   };
 }
 
-function createQuestions() {
-  const selected = selectQuestions(
-    "words.v1",
-    DEFAULT_BATTLE_CONFIG.maxRounds,
-    {
-      next: seededRandom(DEFAULT_BATTLE_CONFIG.contentSeed ?? randomUUID()),
-    }
-  );
+function createQuestions(maxRounds: number) {
+  const count = Math.min(Math.max(1, maxRounds), WORDS_V1_POOL.words.length);
+  const selected = selectQuestions("words.v1", count, {
+    next: seededRandom(DEFAULT_BATTLE_CONFIG.contentSeed ?? randomUUID()),
+  });
   if (!selected.ok) {
     throw new Error("出題を選べません");
   }
@@ -128,7 +132,8 @@ function createEngine(
   roomId: RoomId,
   roomCode: string,
   audioReady: { value: boolean },
-  now: () => number
+  now: () => number,
+  config: { readonly maxHp: number; readonly maxRounds: number }
 ): RoomEngine {
   return createRoomEngine({
     audio: { isReady: () => audioReady.value },
@@ -136,16 +141,16 @@ function createEngine(
     collectGraceMs: 800,
     scheduleLeadMs: 500,
     epoch: 1,
-    maxHp: 1000,
+    maxHp: config.maxHp,
     maxPlayers: DEFAULT_BATTLE_CONFIG.maxPlayers,
-    maxRounds: DEFAULT_BATTLE_CONFIG.maxRounds,
+    maxRounds: config.maxRounds,
     now,
-    questions: createQuestions(),
+    questions: createQuestions(config.maxRounds),
     roomCode,
     roomId,
     scoreMax: DEFAULT_BATTLE_CONFIG.scoreMax,
     scoring: createPrototypeCompatibleScoringPolicy(),
-    selectQuestions: createQuestions,
+    selectQuestions: () => createQuestions(config.maxRounds),
     windows: {
       closeWindowMs: DEFAULT_BATTLE_CONFIG.closeWindowMs,
       perfectWindowMs: DEFAULT_BATTLE_CONFIG.perfectWindowMs,
@@ -155,10 +160,35 @@ function createEngine(
 
 const ROOM_CODE_PATTERN = /^[A-Z0-9]{1,12}$/u;
 
+function normalizePositiveInt(
+  value: number | undefined,
+  fallback: number
+): number {
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) {
+    return value;
+  }
+  return fallback;
+}
+
+export interface CreateRoomRegistryOptions {
+  readonly maxHp?: number;
+  readonly maxRounds?: number;
+  readonly now?: () => number;
+  readonly roomCode?: string;
+}
+
 export function createRoomRegistry(
-  options: { readonly now?: () => number; readonly roomCode?: string } = {}
+  options: CreateRoomRegistryOptions = {}
 ): RoomRegistry {
   const now = options.now ?? Date.now;
+  const maxHp = normalizePositiveInt(
+    options.maxHp,
+    deriveMaxHp(DEFAULT_BATTLE_CONFIG)
+  );
+  const maxRounds = normalizePositiveInt(
+    options.maxRounds,
+    DEFAULT_BATTLE_CONFIG.maxRounds
+  );
   const normalizedCode = options.roomCode?.trim().toUpperCase();
   const fixedCode =
     normalizedCode && ROOM_CODE_PATTERN.test(normalizedCode)
@@ -174,7 +204,7 @@ export function createRoomRegistry(
     const audioReady = { value: false };
     const room: RoomHandle = {
       code,
-      engine: createEngine(roomId, code, audioReady, now),
+      engine: createEngine(roomId, code, audioReady, now, { maxHp, maxRounds }),
       roomId,
       setAudioReady: (ready) => {
         audioReady.value = ready;
@@ -215,6 +245,7 @@ export function createRoomRegistry(
   };
 
   return {
+    configuredRoomCode: () => fixedCode,
     createRoom: () => {
       pruneExpired();
       const code = fixedCode ?? randomCode();
