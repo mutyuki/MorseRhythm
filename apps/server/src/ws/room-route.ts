@@ -42,13 +42,24 @@ export interface SocketHandlers {
 }
 
 const EPOCH = 1;
+const COLLECT_WINDOW_GRACE_MS = 850;
 
 /** 部屋ごとに異なる戦闘ID。他部屋の提出を区別するために使う。 */
 function battleIdOf(roomId: string): string {
   return `battle:${roomId}`;
 }
 
+interface PendingAttemptSubmission {
+  readonly attemptId: string;
+  readonly battleId: string;
+  readonly epoch: number;
+  readonly requestId: number;
+  readonly roundId: string;
+  readonly status: "accepted" | "duplicate";
+}
+
 interface Connection {
+  pendingAttempt: PendingAttemptSubmission | null;
   playerId: string | null;
   readonly role: "host" | "participant";
   readonly sessionId: string;
@@ -60,16 +71,14 @@ interface RoomState {
   attempts: AttemptStore | null;
   audioPlanReady: boolean;
   battleId: string | null;
-  clockOffsetMs: number;
   collectWindow: ReturnType<typeof createCollectWindow> | null;
   readonly connections: Map<SocketPort, Connection>;
   currentPhase: string;
   currentRoundId: string | null;
-  hasClockModel: boolean;
-  hostDisconnectQueued: boolean;
-  inputWindowStartServerMs: number;
+  hostDisconnectTimer: ReturnType<typeof setTimeout> | null;
   lastResolvedKey: string | null;
   preparedRoundId: string | null;
+  readonly rejectedAttempts: Map<string, string>;
   readonly room: RoomHandle;
   scheduled: ReturnType<typeof createScheduleBroadcaster> | null;
   scheduledRoundId: string | null;
@@ -162,17 +171,24 @@ export interface AdminRoomSummary {
   readonly roundId: string | null;
 }
 
+export interface CreateRoomServiceOptions {
+  /** ホスト切断後にバトル終了を猶予する時間（ms）。0は即時終了。 */
+  readonly hostDisconnectGraceMs?: number;
+}
+
 export interface RoomService {
   readonly abortBattle: (roomId: string) => boolean;
   readonly clearRoom: (
     roomId: string
   ) => { readonly evictedCount: number } | null;
+  readonly dispose: () => void;
   readonly handlers: (identity: unknown) => SocketHandlers;
   readonly kickPlayer: (
     roomId: string,
     playerId: string
   ) => { readonly foundRoom: boolean; readonly kicked: boolean };
   readonly listAdminRooms: () => readonly AdminRoomSummary[];
+  readonly pruneIdleRooms: () => number;
   readonly returnToLobby: (roomId: string) => boolean;
 }
 
@@ -180,7 +196,16 @@ export interface RoomService {
  * 部屋の WebSocket 処理。認証済みチケットの role と roomId だけを信頼し、
  * 本文の role / playerId は使わない。部屋の状態はメモリ内だけに置く。
  */
-export function createRoomService(registry: RoomRegistry): RoomService {
+export function createRoomService(
+  registry: RoomRegistry,
+  options: CreateRoomServiceOptions = {}
+): RoomService {
+  const hostDisconnectGraceMs =
+    typeof options.hostDisconnectGraceMs === "number" &&
+    Number.isFinite(options.hostDisconnectGraceMs) &&
+    options.hostDisconnectGraceMs > 0
+      ? options.hostDisconnectGraceMs
+      : 0;
   const rooms = new Map<string, RoomState>();
   const socketRooms = new Map<SocketPort, RoomState>();
 
@@ -195,26 +220,37 @@ export function createRoomService(registry: RoomRegistry): RoomService {
         now: registry.now,
       }),
       attempts: null,
-      clockOffsetMs: 0,
-      hasClockModel: false,
-      inputWindowStartServerMs: 0,
       audioPlanReady: false,
       battleId: battleIdOf(room.roomId),
       collectWindow: null,
-      preparedRoundId: null,
-      scheduled: null,
-      scheduledRoundId: null,
-      scheduledStartsAtMs: null,
       connections: new Map(),
       currentPhase: "lobby",
       currentRoundId: null,
-      hostDisconnectQueued: false,
+      hostDisconnectTimer: null,
       lastResolvedKey: null,
+      preparedRoundId: null,
+      rejectedAttempts: new Map(),
       room,
+      scheduled: null,
+      scheduledRoundId: null,
+      scheduledStartsAtMs: null,
     };
     rooms.set(room.roomId, created);
     return created;
   };
+
+  const clearHostDisconnectTimer = (state: RoomState) => {
+    if (state.hostDisconnectTimer !== null) {
+      clearTimeout(state.hostDisconnectTimer);
+      state.hostDisconnectTimer = null;
+    }
+  };
+
+  const hasConnectedHost = (state: RoomState): boolean =>
+    [...state.connections.values()].some((conn) => conn.role === "host");
+
+  const isBattleActive = (state: RoomState): boolean =>
+    state.currentPhase !== "lobby" && state.currentPhase !== "ended";
 
   const resetRoundState = (state: RoomState) => {
     state.attempts = null;
@@ -222,12 +258,15 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     state.currentRoundId = null;
     state.lastResolvedKey = null;
     state.preparedRoundId = null;
+    state.rejectedAttempts.clear();
     state.scheduled = null;
     state.scheduledRoundId = null;
     state.scheduledStartsAtMs = null;
+    state.actor.beginRound();
   };
 
   const replacePreviousHost = (state: RoomState, nextSocket: SocketPort) => {
+    clearHostDisconnectTimer(state);
     for (const [existingSocket, existingConn] of [...state.connections]) {
       if (existingSocket !== nextSocket && existingConn.role === "host") {
         state.connections.delete(existingSocket);
@@ -258,6 +297,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     const sessionId = `session-${randomUUID()}`;
     const transport = state.room.engine.connect(sessionId);
     const connection: Connection = {
+      pendingAttempt: null,
       playerId: null,
       role,
       sessionId,
@@ -294,8 +334,10 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           state.currentRoundId = nextRoundId;
           state.attempts = null;
           state.collectWindow = null;
+          state.rejectedAttempts.clear();
         }
         if (gameView.phase === "ended" && previousPhase !== "ended") {
+          clearHostDisconnectTimer(state);
           resetRoundState(state);
         }
         sendTo(socket, connection.sessionId, {
@@ -305,19 +347,6 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           },
           type: "room_snapshot",
         });
-        const roundView = gameView.round as
-          | {
-              readonly inputWindow?: { readonly startsAtServerMonoMs?: number };
-            }
-          | null
-          | undefined;
-        if (
-          gameView.phase === "perform" &&
-          typeof roundView?.inputWindow?.startsAtServerMonoMs === "number"
-        ) {
-          state.inputWindowStartServerMs =
-            roundView.inputWindow.startsAtServerMonoMs;
-        }
         const roundId =
           typeof gameView.roundId === "string" ? gameView.roundId : null;
         if (roundId && gameView.phase === "count_in") {
@@ -393,13 +422,39 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           typeof timingForWindow.phaseEndsAtServerMonoMs === "number"
         ) {
           state.collectWindow = createCollectWindow({
-            graceMs: 800,
+            graceMs: COLLECT_WINDOW_GRACE_MS,
             inputEndsAtMs: timingForWindow.phaseEndsAtServerMonoMs,
           });
         }
         return;
       }
       if (engineMessage.type === "action_result") {
+        if (engineMessage.requestId === 0 && connection.pendingAttempt) {
+          const pending = connection.pendingAttempt;
+          connection.pendingAttempt = null;
+          if (engineMessage.result.ok) {
+            sendTo(socket, connection.sessionId, {
+              attemptId: pending.attemptId,
+              battleId: pending.battleId,
+              epoch: pending.epoch,
+              roundId: pending.roundId,
+              status: pending.status,
+              type: "attempt_ack",
+            });
+          } else {
+            state.rejectedAttempts.set(
+              pending.attemptId,
+              engineMessage.result.error
+            );
+            sendError(
+              socket,
+              connection.sessionId,
+              engineMessage.result.error,
+              pending.requestId
+            );
+          }
+          return;
+        }
         if (engineMessage.requestId <= 0) {
           return;
         }
@@ -420,6 +475,14 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             engineMessage.result.error,
             engineMessage.requestId
           );
+          if (
+            connection.role === "participant" &&
+            connection.playerId === null
+          ) {
+            state.connections.delete(socket);
+            socketRooms.delete(socket);
+            connection.transport.dispose();
+          }
         }
         return;
       }
@@ -504,6 +567,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           state.attempts?.resolve();
           state.attempts = null;
           state.collectWindow = null;
+          state.rejectedAttempts.clear();
           state.scheduled = null;
           state.scheduledRoundId = null;
           state.scheduledStartsAtMs = null;
@@ -515,6 +579,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
 
     state.connections.set(socket, connection);
     socketRooms.set(socket, state);
+    registry.touchRoom(state.room.roomId);
     void roomCode;
     return connection;
   };
@@ -529,6 +594,51 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     state.actor.clearFinishRequests();
   };
 
+  const scheduleHostDisconnect = (state: RoomState) => {
+    clearHostDisconnectTimer(state);
+    const timer = setTimeout(() => {
+      state.hostDisconnectTimer = null;
+      if (isBattleActive(state) && !hasConnectedHost(state)) {
+        enqueueActorFinishes(state);
+      } else {
+        state.actor.clearFinishRequests();
+      }
+    }, hostDisconnectGraceMs);
+    timer.unref();
+    state.hostDisconnectTimer = timer;
+  };
+
+  const flushFinishesAfterDisconnect = (
+    state: RoomState,
+    wasActive: boolean
+  ) => {
+    if (!wasActive) {
+      state.actor.clearFinishRequests();
+      return;
+    }
+    const hasAllLeft = state.actor
+      .finishRequests()
+      .some((request) => request.reason === "all_players_disconnected");
+    if (state.hostDisconnectTimer === null) {
+      enqueueActorFinishes(state);
+    } else if (hasAllLeft) {
+      clearHostDisconnectTimer(state);
+      registry.enqueueFinishRequest({
+        reason: "all_players_disconnected",
+        roomId: state.room.roomId,
+      });
+      state.actor.clearFinishRequests();
+    }
+    if (state.connections.size === 0 && !hasAllLeft) {
+      clearHostDisconnectTimer(state);
+      registry.enqueueFinishRequest({
+        reason: "all_players_disconnected",
+        roomId: state.room.roomId,
+      });
+      state.actor.clearFinishRequests();
+    }
+  };
+
   const handleDisconnect = (
     socket: SocketPort,
     ticket: TicketRecord | null
@@ -541,24 +651,122 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     connection?.transport.dispose();
     state.connections.delete(socket);
     socketRooms.delete(socket);
-    const isBattleActive =
-      state.currentPhase !== "lobby" && state.currentPhase !== "ended";
+    if (state.connections.size === 0) {
+      registry.touchRoom(state.room.roomId);
+    }
+    const active = isBattleActive(state);
     if (connection?.role === "host" || ticket?.role === "host") {
-      const hasOtherHost = [...state.connections.values()].some(
-        (conn) => conn.role === "host"
-      );
-      if (!hasOtherHost && isBattleActive) {
+      if (!hasConnectedHost(state) && active) {
         state.actor.disconnectHost();
+        if (hostDisconnectGraceMs > 0) {
+          scheduleHostDisconnect(state);
+        }
       }
     } else if (connection?.playerId) {
       state.actor.disconnectPlayer(asPlayerId(connection.playerId));
     }
-    enqueueActorFinishes(state);
-    if (state.connections.size === 0 && isBattleActive) {
-      registry.enqueueFinishRequest({
-        reason: "all_players_disconnected",
-        roomId: state.room.roomId,
+    flushFinishesAfterDisconnect(state, active);
+  };
+
+  const validateSubmitAttempt = (
+    state: RoomState,
+    connection: Connection,
+    ticket: TicketRecord,
+    message: Extract<ClientMessage, { readonly type: "submit_attempt" }>
+  ): string | null => {
+    if (ticket.role !== "participant") {
+      return "NOT_HOST";
+    }
+    if (message.battleId !== state.battleId) {
+      return "FORBIDDEN";
+    }
+    if (connection.playerId === null) {
+      return "INVALID_PHASE";
+    }
+    const wrongPhase =
+      state.currentPhase !== "perform" && state.currentPhase !== "collect";
+    const wrongRound =
+      state.currentRoundId !== null && message.roundId !== state.currentRoundId;
+    if (wrongPhase || wrongRound) {
+      return "STALE_ATTEMPT";
+    }
+    return state.rejectedAttempts.get(message.attemptId) ?? null;
+  };
+
+  const handleSubmitAttempt = (
+    socket: SocketPort,
+    state: RoomState,
+    connection: Connection,
+    ticket: TicketRecord,
+    message: Extract<ClientMessage, { readonly type: "submit_attempt" }>,
+    requestId: number
+  ) => {
+    const validationError = validateSubmitAttempt(
+      state,
+      connection,
+      ticket,
+      message
+    );
+    if (validationError !== null) {
+      sendError(socket, connection.sessionId, validationError, requestId);
+      return;
+    }
+    if (!state.attempts) {
+      state.attempts = createAttemptStore({
+        battleId: state.battleId ?? message.battleId,
+        deadlineMs:
+          state.collectWindow?.deadlineMs() ?? registry.now() + 10_000,
+        epoch: EPOCH,
+        roundId: message.roundId,
       });
+    }
+    const acknowledged = state.attempts.acknowledge({
+      attemptId: message.attemptId,
+      battleId: message.battleId,
+      epoch: message.epoch,
+      fingerprint: JSON.stringify(message.inputs),
+      receivedAtMs: registry.now(),
+      revision: message.epoch,
+      roundId: message.roundId,
+    });
+    if (!acknowledged.ok) {
+      sendError(socket, connection.sessionId, acknowledged.error, requestId);
+      return;
+    }
+    if (acknowledged.ack.status === "duplicate") {
+      sendTo(socket, connection.sessionId, {
+        attemptId: message.attemptId,
+        battleId: message.battleId,
+        epoch: message.epoch,
+        roundId: message.roundId,
+        status: acknowledged.ack.status,
+        type: "attempt_ack",
+      });
+      return;
+    }
+    connection.pendingAttempt = {
+      attemptId: message.attemptId,
+      battleId: message.battleId,
+      epoch: message.epoch,
+      requestId,
+      roundId: message.roundId,
+      status: acknowledged.ack.status,
+    };
+    try {
+      connection.transport.send({
+        attemptId: message.attemptId,
+        epoch: message.epoch,
+        played: toPlayedNotes(message.inputs),
+        playerId: asPlayerId(connection.playerId as string),
+        requestId: 0,
+        roundId: message.roundId,
+        type: "submit_attempt",
+      });
+    } finally {
+      if (connection.pendingAttempt !== null) {
+        connection.pendingAttempt = null;
+        sendError(socket, connection.sessionId, "INVALID_PHASE", requestId);
+      }
     }
   };
 
@@ -608,10 +816,6 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           const serverNow = registry.now();
           const existingRoomState = socketRooms.get(socket);
           const existingConnection = existingRoomState?.connections.get(socket);
-          if (existingRoomState) {
-            existingRoomState.clockOffsetMs =
-              serverNow - (message.clientMonoMs as number);
-          }
           sendTo(socket, existingConnection?.sessionId ?? fallbackSession, {
             clientMonoMs: message.clientMonoMs,
             replyToMessageId: message.messageId,
@@ -692,6 +896,8 @@ export function createRoomService(registry: RoomRegistry): RoomService {
               ticket.role === "host" &&
               (state.currentPhase === "lobby" || state.currentPhase === "ended")
             ) {
+              clearHostDisconnectTimer(state);
+              state.actor.clearFinishRequests();
               resetRoundState(state);
             }
             connection.transport.send({
@@ -713,96 +919,37 @@ export function createRoomService(registry: RoomRegistry): RoomService {
               });
             }
             return;
-          case "submit_attempt": {
-            if (ticket.role !== "participant") {
-              sendError(socket, fallbackSession, "NOT_HOST");
-              return;
-            }
-            if (message.battleId !== state.battleId) {
-              sendError(socket, fallbackSession, "FORBIDDEN");
-              return;
-            }
-            if (connection.playerId === null) {
-              sendError(socket, fallbackSession, "INVALID_PHASE");
-              return;
-            }
-            if (
-              (state.currentPhase !== "perform" &&
-                state.currentPhase !== "collect") ||
-              (state.currentRoundId !== null &&
-                message.roundId !== state.currentRoundId)
-            ) {
-              sendError(
-                socket,
-                connection.sessionId,
-                "STALE_ATTEMPT",
-                requestId
-              );
-              return;
-            }
-            if (!state.attempts) {
-              state.attempts = createAttemptStore({
-                battleId: state.battleId,
-                deadlineMs:
-                  state.collectWindow?.deadlineMs() ?? registry.now() + 10_000,
-                epoch: EPOCH,
-                roundId: message.roundId,
-              });
-            }
-            const acknowledged = state.attempts.acknowledge({
-              attemptId: message.attemptId,
-              battleId: message.battleId,
-              epoch: message.epoch,
-              fingerprint: JSON.stringify(message.inputs),
-              receivedAtMs: registry.now(),
-              revision: message.epoch,
-              roundId: message.roundId,
-            });
-            if (!acknowledged.ok) {
-              sendError(
-                socket,
-                connection.sessionId,
-                acknowledged.error,
-                requestId
-              );
-              return;
-            }
-            sendTo(socket, connection.sessionId, {
-              attemptId: message.attemptId,
-              battleId: message.battleId,
-              epoch: message.epoch,
-              roundId: message.roundId,
-              status: acknowledged.ack.status,
-              type: "attempt_ack",
-            });
-            if (acknowledged.ack.status === "duplicate") {
-              return;
-            }
-            connection.transport.send({
-              attemptId: message.attemptId,
-              epoch: message.epoch,
-              played: state.hasClockModel
-                ? toPlayedNotes(message.inputs, {
-                    offsetMs: state.clockOffsetMs,
-                    windowStartMs: state.inputWindowStartServerMs,
-                  })
-                : toPlayedNotes(message.inputs),
-              playerId: asPlayerId(connection.playerId),
-              requestId: 2,
-              roundId: message.roundId,
-              type: "submit_attempt",
-            });
+          case "submit_attempt":
+            handleSubmitAttempt(
+              socket,
+              state,
+              connection,
+              ticket,
+              message,
+              requestId
+            );
             return;
-          }
           case "leave_room":
-            connection.transport.send({ requestId: 2, type: "leave_room" });
+            if (connection.playerId !== null) {
+              state.actor.disconnectPlayer(asPlayerId(connection.playerId));
+            }
+            connection.transport.send({ requestId: 0, type: "leave_room" });
             connection.transport.dispose();
             state.connections.delete(socket);
             socketRooms.delete(socket);
-            socket.close(1000, "leave_room");
+            if (state.connections.size === 0) {
+              registry.touchRoom(state.room.roomId);
+            }
+            flushFinishesAfterDisconnect(state, isBattleActive(state));
+            closeSocketSafely(socket, 1000, "leave_room");
             return;
           default:
-            sendError(socket, fallbackSession, "INVALID_MESSAGE");
+            sendError(
+              socket,
+              connection.sessionId,
+              "INVALID_MESSAGE",
+              requestId
+            );
         }
       },
       onOpen: (_event, ws) => {
@@ -927,6 +1074,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     const state = rooms.get(room.roomId);
     const evictedSockets: SocketPort[] = [];
     if (state) {
+      clearHostDisconnectTimer(state);
       for (const [socket, conn] of [...state.connections]) {
         if (conn.role === "participant") {
           state.connections.delete(socket);
@@ -965,6 +1113,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     }
     const state = rooms.get(room.roomId);
     if (state) {
+      clearHostDisconnectTimer(state);
       resetRoundState(state);
       state.battleId = battleIdOf(room.roomId);
       state.currentPhase = "lobby";
@@ -983,12 +1132,35 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     return true;
   };
 
+  const dispose = () => {
+    for (const state of rooms.values()) {
+      clearHostDisconnectTimer(state);
+    }
+  };
+
+  const pruneIdleRooms = (): number => {
+    const pruned = registry.pruneIdleRooms((roomId) => {
+      const state = rooms.get(roomId);
+      return state !== undefined && state.connections.size > 0;
+    });
+    for (const roomId of pruned) {
+      const state = rooms.get(roomId);
+      if (state) {
+        clearHostDisconnectTimer(state);
+        rooms.delete(roomId);
+      }
+    }
+    return pruned.length;
+  };
+
   return {
     abortBattle: (roomId) => transitionRoomToLobby(roomId, "abort"),
     clearRoom,
+    dispose,
     handlers,
     kickPlayer,
     listAdminRooms,
+    pruneIdleRooms,
     returnToLobby: (roomId) => transitionRoomToLobby(roomId, "return_to_lobby"),
   };
 }

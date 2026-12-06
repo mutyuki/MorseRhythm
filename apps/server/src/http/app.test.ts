@@ -446,4 +446,69 @@ describe("HTTP 入口", () => {
       }
     }
   });
+
+  it("静的ファイルとSPAフォールバックに適切な Cache-Control を返す", async () => {
+    const dir = makeWebDist();
+    const app = appWith(dir);
+
+    const root = await app.request("/");
+    expect(root.status).toBe(200);
+    expect(root.headers.get("cache-control")).toBe(
+      "no-cache, no-store, must-revalidate"
+    );
+
+    const index = await app.request("/index.html");
+    expect(index.status).toBe(200);
+    expect(index.headers.get("cache-control")).toBe(
+      "no-cache, no-store, must-revalidate"
+    );
+
+    const spa = await app.request("/join/PLAY01", {
+      headers: { accept: "text/html" },
+    });
+    expect(spa.status).toBe(200);
+    expect(spa.headers.get("cache-control")).toBe(
+      "no-cache, no-store, must-revalidate"
+    );
+
+    const asset = await app.request("/assets/app.js");
+    expect(asset.status).toBe(200);
+    expect(asset.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable"
+    );
+
+    const missingAsset = await app.request("/assets/missing.js");
+    expect(missingAsset.status).toBe(404);
+    expect(missingAsset.headers.get("cache-control")).toBeNull();
+  });
+
+  it("GET /public-room は SPA フォールバックより前に固定ルームコードを公開する", async () => {
+    const dir = makeWebDist();
+    const fixedRegistry = createRoomRegistry({ roomCode: "PLAY01" });
+    const fixedApp = createApp({
+      api: createTicketRoutes(fixedRegistry),
+      ports: { authorizeUpgrade: () => true },
+      registry: fixedRegistry,
+      webDistPath: dir,
+    });
+
+    const fixedRes = await fixedApp.request("/public-room", {
+      headers: { accept: "text/html, application/json" },
+    });
+    expect(fixedRes.status).toBe(200);
+    const fixedBody = (await fixedRes.json()) as Record<string, unknown>;
+    expect(fixedBody).toEqual({ roomCode: "PLAY01" });
+    expect(JSON.stringify(fixedBody)).not.toMatch(SECRET_WORDS);
+
+    const dynamicRegistry = createRoomRegistry();
+    const dynamicApp = createApp({
+      api: createTicketRoutes(dynamicRegistry),
+      ports: { authorizeUpgrade: () => true },
+      registry: dynamicRegistry,
+      webDistPath: dir,
+    });
+    const dynamicRes = await dynamicApp.request("/public-room");
+    expect(dynamicRes.status).toBe(200);
+    expect(await dynamicRes.json()).toEqual({ roomCode: null });
+  });
 });

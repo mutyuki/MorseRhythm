@@ -52,6 +52,11 @@ function isHostRequestAllowed(req: {
 export function createTicketRoutes(registry: RoomRegistry): Hono {
   const app = new Hono();
 
+  app.get("/public-room", (c) => {
+    c.header("cache-control", "no-store");
+    return c.json({ roomCode: registry.configuredRoomCode() });
+  });
+
   app.post("/tickets", async (c) => {
     let rawBody: unknown;
     try {

@@ -14,6 +14,7 @@ import { createRoomService } from "./ws/room-route.ts";
 
 export interface StartServerOptions {
   readonly authorizeUpgrade?: UpgradeAuthorizationPort["authorizeUpgrade"];
+  readonly hostDisconnectGraceMs?: number;
   readonly hostname?: string;
   readonly port?: number;
   readonly registry?: RoomRegistry;
@@ -22,9 +23,12 @@ export interface StartServerOptions {
 }
 
 const HEARTBEAT_INTERVAL_MS = 10_000;
+const IDLE_ROOM_PRUNE_INTERVAL_MS = 60_000;
+const DEFAULT_HOST_DISCONNECT_GRACE_MS = 10_000;
 const MAX_MISSED_PONGS = 3;
 const WS_OPEN_STATE = 1;
 const POSITIVE_INT_PATTERN = /^[1-9]\d*$/u;
+const NON_NEGATIVE_INT_PATTERN = /^\d+$/u;
 
 function parsePositiveIntEnv(value: string | undefined): number | undefined {
   if (!value) {
@@ -36,6 +40,18 @@ function parsePositiveIntEnv(value: string | undefined): number | undefined {
   }
   const parsed = Number.parseInt(trimmed, 10);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function parseNonNegativeIntEnv(value: string | undefined): number | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!NON_NEGATIVE_INT_PATTERN.test(trimmed)) {
+    return undefined;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
 function startTickLoop(registry: RoomRegistry): NodeJS.Timeout {
@@ -118,7 +134,11 @@ export function startServer(options: StartServerOptions = {}) {
       ...(maxRounds === undefined ? {} : { maxRounds }),
     });
   const auth = createConnectionAuth(registry);
-  const service = createRoomService(registry);
+  const hostDisconnectGraceMs =
+    options.hostDisconnectGraceMs ??
+    parseNonNegativeIntEnv(process.env.HOST_DISCONNECT_GRACE_MS) ??
+    DEFAULT_HOST_DISCONNECT_GRACE_MS;
+  const service = createRoomService(registry, { hostDisconnectGraceMs });
   const app = createApp({
     adminApi: createAdminRoutes(registry, service),
     api: createTicketRoutes(registry),
@@ -127,6 +147,7 @@ export function startServer(options: StartServerOptions = {}) {
       authorizeUpgrade: options.authorizeUpgrade ?? auth.authorizeUpgrade,
       identifyUpgrade: auth.identifyUpgrade,
     },
+    registry,
     websocket: { handlers: service.handlers },
     ...(options.webDistPath ? { webDistPath: options.webDistPath } : {}),
   });
@@ -162,10 +183,25 @@ export function startServer(options: StartServerOptions = {}) {
 
   const tick = startTickLoop(registry);
   const heartbeat = attachHeartbeat(wss);
+  const idleRoomPruner = setInterval(() => {
+    try {
+      service.pruneIdleRooms();
+    } catch (error) {
+      console.error("[idle room prune error]", error);
+    }
+  }, IDLE_ROOM_PRUNE_INTERVAL_MS);
+  idleRoomPruner.unref();
 
+  let shuttingDown = false;
   const shutdown = () => {
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
     clearInterval(tick);
     clearInterval(heartbeat);
+    clearInterval(idleRoomPruner);
+    service.dispose();
     for (const client of wss.clients) {
       client.close(1001, "server shutting down");
     }
@@ -180,6 +216,7 @@ export function startServer(options: StartServerOptions = {}) {
         process.exit(0);
       });
     });
+    (server as { closeIdleConnections?: () => void }).closeIdleConnections?.();
   };
 
   process.once("SIGINT", shutdown);

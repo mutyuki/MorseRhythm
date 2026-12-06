@@ -1,7 +1,9 @@
 import { upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
+import type { RoomRegistry } from "../ws/room-registry.ts";
 import {
   createSpaFallback,
+  createStaticCacheControlMiddleware,
   createStaticMiddleware,
   defaultWebDistPath,
   staticRootExists,
@@ -30,6 +32,7 @@ export interface CreateAppOptions {
   readonly api?: Hono;
   readonly enableTestRoutes?: boolean;
   readonly ports: UpgradeAuthorizationPort;
+  readonly registry?: Pick<RoomRegistry, "configuredRoomCode">;
   readonly webDistPath?: string;
   readonly websocket?: WebSocketPort;
 }
@@ -57,6 +60,14 @@ export function createApp(options: CreateAppOptions): Hono {
     return upgradeWebSocket(c, handlers as never);
   });
 
+  if (options.registry) {
+    const { registry } = options;
+    app.get("/public-room", (c) => {
+      c.header("cache-control", "no-store");
+      return c.json({ roomCode: registry.configuredRoomCode() });
+    });
+  }
+
   if (options.api) {
     app.route("/", options.api);
   }
@@ -73,6 +84,7 @@ export function createApp(options: CreateAppOptions): Hono {
 
   const staticMiddleware = createStaticMiddleware(webDistPath);
   if (staticMiddleware) {
+    app.use("/*", createStaticCacheControlMiddleware() as never);
     app.use("/*", staticMiddleware);
     if (staticRootExists(webDistPath)) {
       app.get("/", staticMiddleware);
