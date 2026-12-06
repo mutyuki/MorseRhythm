@@ -2,7 +2,9 @@ import type { GameView } from "@morse/application";
 import { describe, expect, it } from "vitest";
 
 import {
+  canPreArm,
   canPress,
+  isInAppBrowser,
   resultText,
   waitReasonOf,
   waitSubtext,
@@ -108,8 +110,122 @@ describe("スマホ画面の状態", () => {
     );
     expect(waitText("pending")).toBe("次の問題から参加します");
     expect(waitText("excluded")).toBe("今回は対象外です");
+    expect(waitText("reconnecting")).toBe("通信が切れました");
     expect(waitText("host_disconnected")).toBe("ホストが切断されました");
     expect(waitText("rematch")).toBe("ホストが開始するまでお待ちください");
+  });
+
+  it("先行入力受付はexample・対象・online・inputWindowありのときだけ", () => {
+    const round: NonNullable<GameView["round"]> = {
+      accompaniment: {
+        bars: 1,
+        beats: [],
+        startsAtServerMonoMs: 0 as GameView["timing"]["nowServerMonoMs"],
+        timeSignature: { beatsPerBar: 4, beatUnit: 4 },
+      },
+      assignment: null,
+      bpm: 120,
+      completedRounds: 0,
+      example: null,
+      inputWindow: {
+        endsAtServerMonoMs: 6000 as GameView["timing"]["nowServerMonoMs"],
+        startsAtServerMonoMs: 2000 as GameView["timing"]["nowServerMonoMs"],
+      },
+      maxRounds: 5,
+      showRhythmDuringInput: false,
+    };
+
+    expect(
+      canPreArm(
+        view({
+          availability: {
+            ...view().availability,
+            press: false,
+            submitAttempt: false,
+          },
+          phase: "example",
+          round,
+        })
+      )
+    ).toBe(true);
+    expect(canPreArm(view({ phase: "example", round: null }))).toBe(false);
+    expect(canPreArm(view({ phase: "perform", round }))).toBe(false);
+    expect(canPreArm(view({ phase: "count_in", round }))).toBe(false);
+    expect(
+      canPreArm(view({ connection: "offline", phase: "example", round }))
+    ).toBe(false);
+    expect(
+      canPreArm(
+        view({
+          phase: "example",
+          players: view().players.map((player) => ({
+            ...player,
+            includedInRound: false,
+          })),
+          round,
+        })
+      )
+    ).toBe(false);
+    expect(
+      canPreArm(
+        view({
+          phase: "example",
+          players: view().players.map((player) => ({
+            ...player,
+            pendingNextRound: true,
+          })),
+          round,
+        })
+      )
+    ).toBe(false);
+    expect(
+      canPreArm(
+        view({
+          phase: "example",
+          players: view().players.map((player) => ({
+            ...player,
+            submission: "excluded",
+          })),
+          round,
+        })
+      )
+    ).toBe(false);
+  });
+
+  it("アプリ内ブラウザUAを判定する", () => {
+    expect(
+      isInAppBrowser(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari Line/14.0.0"
+      )
+    ).toBe(true);
+    expect(
+      isInAppBrowser(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Instagram 300.0"
+      )
+    ).toBe(true);
+    expect(
+      isInAppBrowser(
+        "Mozilla/5.0 (Linux; Android 14) [FBAN/FB4A;FBAV/420.0.0.0]"
+      )
+    ).toBe(true);
+    expect(
+      isInAppBrowser(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Twitter for iPhone"
+      )
+    ).toBe(true);
+    expect(
+      isInAppBrowser("Mozilla/5.0 (Linux; Android 14) MicroMessenger/8.0.40")
+    ).toBe(true);
+    expect(
+      isInAppBrowser(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+      )
+    ).toBe(false);
+    expect(
+      isInAppBrowser(
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+      )
+    ).toBe(false);
   });
 
   it("P3はperform・対象・online・availabilityのときだけ", () => {

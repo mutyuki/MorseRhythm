@@ -65,7 +65,7 @@ export function waitText(reason: WaitReason): string {
     case "excluded":
       return "今回は対象外です";
     case "reconnecting":
-      return "再接続中";
+      return "通信が切れました";
     case "ended":
       return "終了しました";
     case "host_disconnected":
@@ -92,6 +92,29 @@ export function canPress(view: GameView): boolean {
     view.availability.press &&
     view.availability.submitAttempt
   );
+}
+
+/** お手本終了直前の先行入力受付（300ms前）を出せる条件。 */
+export function canPreArm(view: GameView): boolean {
+  const self = view.players.find(
+    (player) => player.playerId === view.selfPlayerId
+  );
+  return (
+    view.phase === "example" &&
+    view.connection === "online" &&
+    self?.includedInRound === true &&
+    !self.pendingNextRound &&
+    self.submission !== "excluded" &&
+    Boolean(view.round?.inputWindow)
+  );
+}
+
+const IN_APP_BROWSER_UA =
+  /\b(?:Line|Instagram|FBAN|FBAV|Twitter|MicroMessenger)\b/iu;
+
+/** LINE・Instagram・X等のアプリ内ブラウザかどうかを判定する。 */
+export function isInAppBrowser(userAgent: string): boolean {
+  return IN_APP_BROWSER_UA.test(userAgent);
 }
 
 export function resultText(view: GameView): string {
