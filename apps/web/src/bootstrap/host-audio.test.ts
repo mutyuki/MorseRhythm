@@ -211,17 +211,23 @@ describe("戦闘を通した拍の予約", () => {
     host.stop();
   });
 
-  it.each(["ended", "offline"])(
+  it.each(["ended", "lobby", "offline"])(
     "%sで予約を破棄し、再戦は新しい基準から始める",
     (state) => {
       const { audio, host } = setup();
       host.commit(view(), 1500);
       vi.advanceTimersByTime(3000);
+      let patch: Partial<GameView>;
+      if (state === "ended") {
+        patch = { phase: "ended" };
+      } else if (state === "lobby") {
+        patch = { phase: "lobby" };
+      } else {
+        patch = { connection: "offline" };
+      }
       host.update({
         ...view(),
-        ...(state === "ended"
-          ? { phase: "ended" as const }
-          : { connection: "offline" as const }),
+        ...patch,
       });
       expect(audio.stop).toHaveBeenCalledOnce();
       expect(vi.getTimerCount()).toBe(0);

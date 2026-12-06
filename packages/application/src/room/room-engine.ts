@@ -17,7 +17,12 @@ import {
   createSharedAssignmentPolicy,
 } from "@morse/domain";
 
-import type { AvatarShape, GameView, PlayerView } from "../client/contracts.ts";
+import type {
+  AvatarShape,
+  BattlePhase,
+  GameView,
+  PlayerView,
+} from "../client/contracts.ts";
 import type { AudioReadinessPort } from "../ports/audio-readiness.ts";
 import type {
   ClientMessage,
@@ -29,7 +34,7 @@ import type { Assignment } from "./assign.ts";
 import { assignRound } from "./assign.ts";
 import type { BattleState } from "./battle-state.ts";
 import { createBattleState } from "./battle-state.ts";
-import type { BattleCommand } from "./commands.ts";
+import type { BattleCommand, BattleEndCommandReason } from "./commands.ts";
 import { applyCommand } from "./reducer.ts";
 import { checkStartConditions } from "./start-conditions.ts";
 
@@ -65,12 +70,39 @@ export interface RoomEngineOptions {
   readonly windows: ScoringWindows;
 }
 
+export interface RoomEnginePlayerSummary {
+  readonly avatarCoreShape: AvatarShape;
+  readonly avatarShape: AvatarShape;
+  readonly connected: boolean;
+  readonly displayName: string | null;
+  readonly pendingNextRound: boolean;
+  readonly playerId: PlayerId;
+  readonly ready: boolean;
+  readonly score: number | null;
+  readonly totalScore: number;
+}
+
+export interface RoomEngineSummary {
+  readonly audioEnabled: boolean;
+  readonly battleId: string | null;
+  readonly bossHp: number;
+  readonly maxHp: number;
+  readonly phase: BattlePhase;
+  readonly players: readonly RoomEnginePlayerSummary[];
+  readonly roomCode: string | null;
+  readonly roomId: RoomId;
+  readonly roundId: string | null;
+}
+
 export interface RoomEngine {
+  readonly abortBattle: () => boolean;
   readonly advance: (nowServerMonoMs: number) => void;
+  readonly clearRoom: () => number;
   readonly connect: (sessionId: string) => TransportPort;
-  readonly endBattle: (
-    reason: "all_players_disconnected" | "host_disconnected"
-  ) => boolean;
+  readonly endBattle: (reason: BattleEndCommandReason) => boolean;
+  readonly getStateSummary: () => RoomEngineSummary;
+  readonly kickPlayer: (playerId: PlayerId) => boolean;
+  readonly returnToLobby: () => void;
 }
 
 interface Session {
@@ -254,6 +286,16 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     }));
   };
 
+  const displayBossHpOf = (): number => {
+    const hp = state.battle ? state.battle.progress.hp : null;
+    if (!hp) {
+      return options.maxHp;
+    }
+    return hp.current.numerator > 0
+      ? Math.max(1, Math.ceil(hp.current.numerator / hp.current.denominator))
+      : 0;
+  };
+
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: 役割別の読み取りモデルを1箇所で組み立てる
   const buildView = (session: Session): GameView => {
     const role = session.role ?? "participant";
@@ -275,17 +317,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         )
       : undefined;
     const pattern = question?.pattern;
-    const hp = state.battle ? state.battle.progress.hp : null;
-    let displayBossHp = options.maxHp;
-    if (hp) {
-      displayBossHp =
-        hp.current.numerator > 0
-          ? Math.max(
-              1,
-              Math.ceil(hp.current.numerator / hp.current.denominator)
-            )
-          : 0;
-    }
+    const displayBossHp = displayBossHpOf();
     const progress = state.battle?.progress;
     const connected = connectedParticipants();
     const allReady = connected.every((member) => member.ready);
@@ -1014,9 +1046,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     }
   };
 
-  const endBattle = (
-    reason: "all_players_disconnected" | "host_disconnected"
-  ): boolean => {
+  const endBattle = (reason: BattleEndCommandReason): boolean => {
     if (!state.battle || state.battle.phase === "ended") {
       return false;
     }
@@ -1029,9 +1059,140 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     return true;
   };
 
+  const getStateSummary = (): RoomEngineSummary => ({
+    audioEnabled,
+    battleId: state.started ? currentBattleId() : null,
+    bossHp: displayBossHpOf(),
+    maxHp: options.maxHp,
+    phase: state.battle?.phase ?? "lobby",
+    players: [...participants.values()].map((participant) => ({
+      avatarCoreShape: participant.avatarCoreShape,
+      avatarShape: participant.avatarShape,
+      connected: participant.session.connected,
+      displayName: participant.displayName,
+      pendingNextRound: participant.pendingNextRound,
+      playerId: participant.playerId,
+      ready: participant.ready,
+      score: participant.score,
+      totalScore: participant.totalScore,
+    })),
+    roomCode: options.roomCode ?? null,
+    roomId: options.roomId,
+    roundId: state.battle?.roundId ?? null,
+  });
+
+  const resetToLobbyState = () => {
+    for (const [id, participant] of participants) {
+      if (!participant.session.connected) {
+        participants.delete(id);
+      }
+    }
+    if (options.selectQuestions) {
+      activeQuestions = options.selectQuestions();
+    }
+    battleCounter += 1;
+    for (const participant of connectedParticipants()) {
+      participant.score = null;
+      participant.totalScore = 0;
+      participant.pendingNextRound = false;
+      participant.ready = true;
+    }
+    state = {
+      ...state,
+      assignments: new Map(),
+      battle: null,
+      eligible: [],
+      lastInputCounts: new Map(),
+      lastScores: new Map(),
+      roundIndex: 0,
+      schedule: null,
+      started: false,
+      submissions: new Map(),
+    };
+    broadcast();
+  };
+
+  const returnToLobby = () => {
+    resetToLobbyState();
+  };
+
+  const abortBattle = (): boolean => {
+    const wasActive =
+      state.started && state.battle !== null && state.battle.phase !== "ended";
+    if (wasActive && state.battle) {
+      runCommand(state.battle, {
+        reason: "operator_aborted",
+        type: "end_battle",
+      });
+    }
+    resetToLobbyState();
+    return wasActive;
+  };
+
+  const kickPlayer = (playerId: PlayerId): boolean => {
+    const participant = participants.get(playerId);
+    if (!participant) {
+      return false;
+    }
+    participants.delete(playerId);
+    const nextAssignments = new Map(state.assignments);
+    nextAssignments.delete(playerId);
+    const nextLastScores = new Map(state.lastScores);
+    nextLastScores.delete(playerId);
+    state.submissions.delete(playerId);
+    state.lastInputCounts.delete(playerId);
+    state = {
+      ...state,
+      assignments: nextAssignments,
+      eligible: state.eligible.filter((id) => id !== playerId),
+      lastScores: nextLastScores,
+    };
+    participant.session.connected = false;
+    participant.session.listeners.clear();
+    sessions.delete(participant.session.sessionId);
+    broadcast();
+    if (state.started && state.battle && state.battle.phase !== "ended") {
+      finishIfEveryoneLeft();
+    }
+    return true;
+  };
+
+  const clearRoom = (): number => {
+    const evictedCount = participants.size;
+    for (const participant of participants.values()) {
+      participant.session.connected = false;
+      participant.session.listeners.clear();
+      sessions.delete(participant.session.sessionId);
+    }
+    participants.clear();
+    if (options.selectQuestions) {
+      activeQuestions = options.selectQuestions();
+    }
+    battleCounter += 1;
+    state = {
+      ...state,
+      assignments: new Map(),
+      battle: null,
+      eligible: [],
+      lastInputCounts: new Map(),
+      lastScores: new Map(),
+      roundIndex: 0,
+      schedule: null,
+      started: false,
+      submissions: new Map(),
+    };
+    broadcast();
+    return evictedCount;
+  };
+
   return {
+    abortBattle,
     advance,
+    clearRoom,
     endBattle,
+    getStateSummary,
+    kickPlayer,
+    returnToLobby,
     connect: (sessionId) => {
       const session: Session = {
         connected: true,

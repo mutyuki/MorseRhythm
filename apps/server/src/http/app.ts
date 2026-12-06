@@ -26,6 +26,7 @@ export interface WebSocketPort {
 }
 
 export interface CreateAppOptions {
+  readonly adminApi?: Hono;
   readonly api?: Hono;
   readonly enableTestRoutes?: boolean;
   readonly ports: UpgradeAuthorizationPort;
@@ -58,6 +59,10 @@ export function createApp(options: CreateAppOptions): Hono {
 
   if (options.api) {
     app.route("/", options.api);
+  }
+
+  if (options.adminApi) {
+    app.route("/", options.adminApi);
   }
 
   if (options.enableTestRoutes) {

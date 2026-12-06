@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import type { TransportPort } from "@morse/application";
+import type { RoomEngine, TransportPort } from "@morse/application";
 import {
   asBattleId,
   asPlayerId,
+  asRoomId,
   asRoundId,
   asServerMonoMs,
 } from "@morse/domain";
@@ -144,8 +145,35 @@ export function toPlayedNotes(
   return notes;
 }
 
+export type AdminRoomPlayer = ReturnType<
+  RoomEngine["getStateSummary"]
+>["players"][number];
+
+export interface AdminRoomSummary {
+  readonly audioEnabled: boolean;
+  readonly battleId: string | null;
+  readonly bossHp: number;
+  readonly hostOnline: boolean;
+  readonly maxHp: number;
+  readonly phase: string;
+  readonly players: readonly AdminRoomPlayer[];
+  readonly roomCode: string;
+  readonly roomId: string;
+  readonly roundId: string | null;
+}
+
 export interface RoomService {
+  readonly abortBattle: (roomId: string) => boolean;
+  readonly clearRoom: (
+    roomId: string
+  ) => { readonly evictedCount: number } | null;
   readonly handlers: (identity: unknown) => SocketHandlers;
+  readonly kickPlayer: (
+    roomId: string,
+    playerId: string
+  ) => { readonly foundRoom: boolean; readonly kicked: boolean };
+  readonly listAdminRooms: () => readonly AdminRoomSummary[];
+  readonly returnToLobby: (roomId: string) => boolean;
 }
 
 /**
@@ -162,7 +190,10 @@ export function createRoomService(registry: RoomRegistry): RoomService {
       return found;
     }
     const created: RoomState = {
-      actor: createRoomActor({ hp: 1000, now: registry.now }),
+      actor: createRoomActor({
+        hp: room.engine.getStateSummary().maxHp,
+        now: registry.now,
+      }),
       attempts: null,
       clockOffsetMs: 0,
       hasClockModel: false,
@@ -793,5 +824,171 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     };
   };
 
-  return { handlers };
+  const resetActorForRoom = (state: RoomState) => {
+    state.actor = createRoomActor({
+      hp: state.room.engine.getStateSummary().maxHp,
+      now: registry.now,
+    });
+    if ([...state.connections.values()].some((conn) => conn.role === "host")) {
+      state.actor.reconnectHost();
+    }
+    for (const conn of state.connections.values()) {
+      if (conn.role === "participant" && conn.playerId !== null) {
+        state.actor.connectPlayer(asPlayerId(conn.playerId));
+      }
+    }
+  };
+
+  const listAdminRooms = (): readonly AdminRoomSummary[] =>
+    registry.listRooms().map((room) => {
+      const state = rooms.get(room.roomId);
+      const summary = room.engine.getStateSummary();
+      const hostOnline = state
+        ? [...state.connections.values()].some((conn) => conn.role === "host")
+        : false;
+      return {
+        audioEnabled: summary.audioEnabled,
+        battleId: summary.battleId,
+        bossHp: summary.bossHp,
+        hostOnline,
+        maxHp: summary.maxHp,
+        phase: summary.phase,
+        players: summary.players,
+        roomCode: room.code,
+        roomId: room.roomId,
+        roundId: summary.roundId,
+      };
+    });
+
+  const closeSocketSafely = (
+    socket: SocketPort,
+    code: number,
+    reason: string
+  ) => {
+    try {
+      socket.close(code, reason);
+    } catch {
+      // 既に閉じているソケットは無視する
+    }
+  };
+
+  const evictParticipantSockets = (
+    state: RoomState,
+    predicate: (conn: Connection) => boolean,
+    reason: string
+  ) => {
+    for (const [socket, conn] of [...state.connections]) {
+      if (conn.role === "participant" && predicate(conn)) {
+        state.connections.delete(socket);
+        socketRooms.delete(socket);
+        closeSocketSafely(socket, 4000, reason);
+      }
+    }
+  };
+
+  const kickPlayer = (
+    roomId: string,
+    playerId: string
+  ): { readonly foundRoom: boolean; readonly kicked: boolean } => {
+    const room = registry.getRoom(asRoomId(roomId));
+    if (!room) {
+      return { foundRoom: false, kicked: false };
+    }
+    const kicked = room.engine.kickPlayer(asPlayerId(playerId));
+    if (!kicked) {
+      return { foundRoom: true, kicked: false };
+    }
+    const state = rooms.get(room.roomId);
+    if (!state) {
+      return { foundRoom: true, kicked: true };
+    }
+    evictParticipantSockets(
+      state,
+      (conn) => conn.playerId === playerId,
+      "kicked"
+    );
+    state.actor.disconnectPlayer(asPlayerId(playerId));
+    state.actor.clearFinishRequests();
+    const summary = room.engine.getStateSummary();
+    state.currentPhase = summary.phase;
+    if (summary.phase === "ended" || summary.phase === "lobby") {
+      resetRoundState(state);
+    }
+    return { foundRoom: true, kicked: true };
+  };
+
+  const clearRoom = (
+    roomId: string
+  ): { readonly evictedCount: number } | null => {
+    const room = registry.getRoom(asRoomId(roomId));
+    if (!room) {
+      return null;
+    }
+    const state = rooms.get(room.roomId);
+    const evictedSockets: SocketPort[] = [];
+    if (state) {
+      for (const [socket, conn] of [...state.connections]) {
+        if (conn.role === "participant") {
+          state.connections.delete(socket);
+          socketRooms.delete(socket);
+          evictedSockets.push(socket);
+        }
+      }
+      resetRoundState(state);
+      state.battleId = battleIdOf(room.roomId);
+      state.currentPhase = "lobby";
+      resetActorForRoom(state);
+    }
+    const evictedCount = room.engine.clearRoom();
+    for (const socket of evictedSockets) {
+      try {
+        socket.close(4000, "room_cleared");
+      } catch {
+        // 既に閉じているソケットは無視する
+      }
+    }
+    if (state) {
+      resetRoundState(state);
+      state.currentPhase = "lobby";
+      state.actor.clearFinishRequests();
+    }
+    return { evictedCount };
+  };
+
+  const transitionRoomToLobby = (
+    roomId: string,
+    mode: "abort" | "return_to_lobby"
+  ): boolean => {
+    const room = registry.getRoom(asRoomId(roomId));
+    if (!room) {
+      return false;
+    }
+    const state = rooms.get(room.roomId);
+    if (state) {
+      resetRoundState(state);
+      state.battleId = battleIdOf(room.roomId);
+      state.currentPhase = "lobby";
+      resetActorForRoom(state);
+    }
+    if (mode === "abort") {
+      room.engine.abortBattle();
+    } else {
+      room.engine.returnToLobby();
+    }
+    if (state) {
+      resetRoundState(state);
+      state.currentPhase = "lobby";
+      state.actor.clearFinishRequests();
+    }
+    return true;
+  };
+
+  return {
+    abortBattle: (roomId) => transitionRoomToLobby(roomId, "abort"),
+    clearRoom,
+    handlers,
+    kickPlayer,
+    listAdminRooms,
+    returnToLobby: (roomId) => transitionRoomToLobby(roomId, "return_to_lobby"),
+  };
 }
