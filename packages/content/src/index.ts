@@ -25,6 +25,12 @@ export {
   selectQuestions,
   WORDS_V1_POOL,
 } from "./content-pool.ts";
+export type { ProgressiveTier } from "./progressive-selection.ts";
+export {
+  classifyProgressiveTier,
+  selectProgressiveFromPool,
+  selectProgressiveQuestions,
+} from "./progressive-selection.ts";
 export type {
   ContentError,
   ContentErrorCode,
