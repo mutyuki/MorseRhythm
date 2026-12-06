@@ -243,7 +243,11 @@ describe("音声出力", () => {
     expect(defaultContext.oscillators[0]?.frequency.ramps).toEqual([
       { at: 10.18, value: 45 },
     ]);
+    expect(defaultContext.gains[0]?.gain.calls).toEqual([
+      { at: 10, value: 0.0001 },
+    ]);
     expect(defaultContext.gains[0]?.gain.ramps).toEqual([
+      { at: 10.002, value: 0.5 },
       { at: 10.18, value: 0.0001 },
     ]);
     expect(alternateContext.oscillators[0]?.frequency.calls[0]?.value).toBe(
@@ -277,6 +281,53 @@ describe("音声出力", () => {
     expect(context.oscillators[0]?.startedAt).toBe(10);
     expect(context.oscillators[1]?.startedAt).toBe(10.5);
     expect(context.oscillators[0]?.frequency.calls[0]?.value).toBe(740);
+    expect(context.oscillators[0]?.type).toBe("triangle");
+  });
+
+  it("お手本の長音はsustainエンベロープで音量を維持し、accent+exampleがクリップしない", async () => {
+    const context = new FakeContext();
+    const output = createAudioOutput({ contextFactory: () => context });
+    await output.prepare();
+
+    output.scheduleExample([{ durationUnits: 3, startUnits: 0 }], {
+      bpm: 120,
+      startsAtAudioSeconds: 10,
+    });
+
+    const gain = context.gains[0]?.gain;
+    expect(gain?.calls[0]).toEqual({ at: 10, value: 0.0001 });
+    expect(gain?.ramps[0]?.value).toBe(0.38);
+    expect(gain?.ramps[0]?.at).toBeCloseTo(10.006);
+    expect(gain?.calls[1]?.value).toBe(0.38);
+    expect(gain?.calls[1]?.at).toBeCloseTo(10.348);
+    expect(gain?.ramps[1]?.value).toBe(0.0001);
+    expect(gain?.ramps[1]?.at).toBeCloseTo(10.36);
+
+    expect(
+      DEFAULT_SOUND_MAP.accent.gain + (DEFAULT_SOUND_MAP.example?.gain ?? 0)
+    ).toBeLessThanOrEqual(0.88);
+  });
+
+  it("countInは伴奏キックと区別できる高いリム音を使う", async () => {
+    const context = new FakeContext();
+    const output = createAudioOutput({ contextFactory: () => context });
+    await output.prepare();
+
+    output.schedule(
+      createAccompanimentPlan({
+        bars: 1,
+        countInBeats: 4,
+        startsAtServerMonoMs: asServerMonoMs(0),
+      }),
+      { bpm: 120, startsAtAudioSeconds: 10 }
+    );
+
+    const [countInOsc, , , , accentOsc] = context.oscillators;
+    expect(countInOsc?.type).toBe("triangle");
+    expect(countInOsc?.frequency.calls[0]?.value).toBe(880);
+    expect(countInOsc?.frequency.ramps[0]?.value).toBe(520);
+    expect(accentOsc?.type).toBe("sine");
+    expect(accentOsc?.frequency.calls[0]?.value).toBe(150);
   });
 
   it("参加者入力は音声ノードを作らず、押下表示だけを即時に変える", () => {

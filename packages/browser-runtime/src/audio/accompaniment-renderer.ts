@@ -90,8 +90,20 @@ export function createOscillatorRenderer(
           endAt
         );
       }
-      gain.gain.setValueAtTime(spec.gain, startAt);
-      gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+      const peakGain = Math.max(0.0001, spec.gain);
+      if (spec.envelope === "sustain") {
+        const attackEnd = Math.min(endAt, startAt + 0.006);
+        const releaseStart = Math.max(attackEnd, endAt - 0.012);
+        gain.gain.setValueAtTime(0.0001, startAt);
+        gain.gain.exponentialRampToValueAtTime(peakGain, attackEnd);
+        gain.gain.setValueAtTime(peakGain, releaseStart);
+        gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+      } else {
+        const attackEnd = Math.min(endAt, startAt + 0.002);
+        gain.gain.setValueAtTime(0.0001, startAt);
+        gain.gain.exponentialRampToValueAtTime(peakGain, attackEnd);
+        gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+      }
       oscillator.connect(gain);
       gain.connect(context.destination);
       oscillator.start(startAt);
