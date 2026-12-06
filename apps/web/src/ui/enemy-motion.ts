@@ -3,8 +3,8 @@ import { unitOffset } from "./metrics.js";
 export const ENEMY_Y = 250;
 export const ENEMY_REST_X = 1010;
 export const ENEMY_START_X = 230;
-export const ENEMY_RETURN_BEATS = 4;
-export const LASER_BEATS = 3;
+export const ENEMY_RETURN_BEATS = 3;
+export const LASER_BEATS = 2.5;
 
 function progress(value: number): number {
   return Math.max(0, Math.min(1, value));
