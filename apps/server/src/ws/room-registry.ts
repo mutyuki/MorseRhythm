@@ -15,6 +15,13 @@ import {
 } from "@morse/domain";
 
 const TICKET_TTL_MS = 60_000;
+const MAX_TICKETS = 2000;
+const DEFAULT_IDLE_ROOM_TTL_MS = 15 * 60 * 1000;
+
+function createMonotonicClock(): () => number {
+  const base = Date.now() - performance.now();
+  return () => Math.trunc(base + performance.now());
+}
 
 export interface TicketRecord {
   readonly expiresAtMs: number;
@@ -66,10 +73,16 @@ export interface RoomRegistry {
   readonly now: () => number;
   /** チケットを消費せずに有効性だけを見る。 */
   readonly peekTicket: (ticket: string) => TicketRecord | null;
+  /** 非固定ルームのうち接続0のままTTLを超過したものを破棄し、破棄したroomIdを返す。 */
+  readonly pruneIdleRooms: (
+    hasActiveConnections?: (roomId: RoomId) => boolean
+  ) => readonly RoomId[];
   /** チケットを消費し、対応する資格を返す。期限切れ・使用済みは null。 */
   readonly redeemTicket: (ticket: string) => TicketRecord | null;
   readonly takeFinishRequests: () => readonly FinishRequest[];
   readonly ticketCount: () => number;
+  /** ルームの最終アクティブ時刻を更新する。 */
+  readonly touchRoom: (roomId: RoomId) => void;
 }
 
 function randomCode(): string {
@@ -171,6 +184,7 @@ function normalizePositiveInt(
 }
 
 export interface CreateRoomRegistryOptions {
+  readonly idleRoomTtlMs?: number;
   readonly maxHp?: number;
   readonly maxRounds?: number;
   readonly now?: () => number;
@@ -180,7 +194,11 @@ export interface CreateRoomRegistryOptions {
 export function createRoomRegistry(
   options: CreateRoomRegistryOptions = {}
 ): RoomRegistry {
-  const now = options.now ?? Date.now;
+  const now = options.now ?? createMonotonicClock();
+  const idleRoomTtlMs = normalizePositiveInt(
+    options.idleRoomTtlMs,
+    DEFAULT_IDLE_ROOM_TTL_MS
+  );
   const maxHp = normalizePositiveInt(
     options.maxHp,
     deriveMaxHp(DEFAULT_BATTLE_CONFIG)
@@ -196,6 +214,7 @@ export function createRoomRegistry(
       : null;
   const rooms = new Map<RoomId, RoomHandle>();
   const roomsByCode = new Map<string, RoomHandle>();
+  const roomLastActiveAt = new Map<RoomId, number>();
   const tickets = new Map<string, TicketRecord>();
   const finishRequests: FinishRequest[] = [];
 
@@ -212,6 +231,7 @@ export function createRoomRegistry(
     };
     rooms.set(roomId, room);
     roomsByCode.set(code, room);
+    roomLastActiveAt.set(roomId, now());
     return room;
   };
 
@@ -228,6 +248,16 @@ export function createRoomRegistry(
     }
   };
 
+  const enforceTicketCap = () => {
+    while (tickets.size >= MAX_TICKETS) {
+      const oldest = tickets.keys().next().value;
+      if (oldest === undefined) {
+        break;
+      }
+      tickets.delete(oldest);
+    }
+  };
+
   const issue = (
     record: Omit<TicketRecord, "expiresAtMs">
   ): {
@@ -235,6 +265,8 @@ export function createRoomRegistry(
     readonly role: "host" | "participant";
     readonly ticket: string;
   } => {
+    pruneExpired();
+    enforceTicketCap();
     const ticket = randomBytes(24).toString("base64url");
     const stored: TicketRecord = {
       ...record,
@@ -242,6 +274,41 @@ export function createRoomRegistry(
     };
     tickets.set(ticket, stored);
     return { expiresAtMs: stored.expiresAtMs, role: stored.role, ticket };
+  };
+
+  const pruneIdleRooms = (
+    hasActiveConnections?: (roomId: RoomId) => boolean
+  ): readonly RoomId[] => {
+    if (fixedCode !== null) {
+      return [];
+    }
+    const at = now();
+    const pruned: RoomId[] = [];
+    for (const [roomId, room] of [...rooms]) {
+      const active = hasActiveConnections
+        ? hasActiveConnections(roomId)
+        : room.engine
+            .getStateSummary()
+            .players.some((player) => player.connected);
+      if (active) {
+        roomLastActiveAt.set(roomId, at);
+        continue;
+      }
+      const lastActive = roomLastActiveAt.get(roomId) ?? at;
+      if (at - lastActive >= idleRoomTtlMs) {
+        rooms.delete(roomId);
+        roomsByCode.delete(room.code);
+        roomLastActiveAt.delete(roomId);
+        pruned.push(roomId);
+      }
+    }
+    return pruned;
+  };
+
+  const touchRoom = (roomId: RoomId) => {
+    if (rooms.has(roomId)) {
+      roomLastActiveAt.set(roomId, now());
+    }
   };
 
   return {
@@ -291,6 +358,7 @@ export function createRoomRegistry(
       }
       return record;
     },
+    pruneIdleRooms,
     findRoomByCode: (code) =>
       roomsByCode.get(code.trim().toUpperCase()) ?? null,
     getRoom: (roomId) => rooms.get(roomId) ?? null,
@@ -301,5 +369,6 @@ export function createRoomRegistry(
     takeFinishRequests: () => finishRequests.splice(0, finishRequests.length),
     now,
     ticketCount: () => tickets.size,
+    touchRoom,
   };
 }

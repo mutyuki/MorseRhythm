@@ -121,4 +121,33 @@ describe("部屋の単一処理列", () => {
       { detectedAtMs: 5000, playerId: b, reason: "participant_disconnected" },
     ]);
   });
+
+  it("diagnostics は最大200件のリングバッファに上限し、最新200件を残す", () => {
+    const { actor, tick } = setup();
+    for (let i = 1; i <= 250; i += 1) {
+      const id = asPlayerId(`p-${i}`);
+      actor.connectPlayer(id);
+      tick(i);
+      actor.disconnectPlayer(id);
+    }
+    const records = actor.diagnostics();
+    expect(records).toHaveLength(200);
+    expect(records[0]?.detectedAtMs).toBe(51);
+    expect(records.at(-1)?.detectedAtMs).toBe(250);
+  });
+
+  it("beginRound は未確定ラウンドに残った excluded をクリアする", () => {
+    const { actor } = setup();
+    actor.connectPlayer(a);
+    actor.connectPlayer(b);
+    actor.beginRound();
+    actor.disconnectPlayer(b);
+
+    // 確定せずに次ラウンドへ移った場合、前ラウンドの excluded は持ち越さない
+    actor.beginRound();
+    actor.submit(a, 80);
+    const result = actor.resolveRound();
+    expect(result?.excludedPlayerIds).toEqual([]);
+    expect(result?.includedPlayerIds).toEqual([a]);
+  });
 });

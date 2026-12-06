@@ -101,6 +101,60 @@ describe("部屋レジストリとチケット", () => {
       1000
     );
   });
+
+  it("デフォルト時計は単調増加で Date.now() 付近の値を返す", () => {
+    const registry = createRoomRegistry();
+    const t1 = registry.now();
+    const t2 = registry.now();
+    expect(t2).toBeGreaterThanOrEqual(t1);
+    expect(Math.abs(t1 - Date.now())).toBeLessThan(5000);
+  });
+
+  it("未期限チケットが大量発行されても上限2000件を超えない", () => {
+    const now = 1000;
+    const registry = createRoomRegistry({ now: () => now });
+    const first = registry.createJoinTicket();
+    for (let i = 0; i < 2050; i += 1) {
+      registry.createJoinTicket();
+    }
+    expect(registry.ticketCount()).toBe(2000);
+    expect(registry.peekTicket(first.ticket)).toBeNull();
+  });
+
+  it("非固定ルームは接続0のままTTL超過で破棄し、固定ルームは破棄しない", () => {
+    let now = 1000;
+    const dynamic = createRoomRegistry({
+      idleRoomTtlMs: 15 * 60 * 1000,
+      now: () => now,
+    });
+    const r1 = dynamic.createRoom().room;
+    const r2 = dynamic.createRoom().room;
+
+    // 14分経過: どちらも残る
+    now += 14 * 60 * 1000;
+    expect(dynamic.pruneIdleRooms((id) => id === r2.roomId)).toEqual([]);
+    expect(dynamic.listRooms()).toHaveLength(2);
+
+    // さらに2分経過（計16分）: 接続なしのr1だけ破棄、r2は接続中なので残る
+    now += 2 * 60 * 1000;
+    expect(dynamic.pruneIdleRooms((id) => id === r2.roomId)).toEqual([
+      r1.roomId,
+    ]);
+    expect(dynamic.getRoom(r1.roomId)).toBeNull();
+    expect(dynamic.findRoomByCode(r1.code)).toBeNull();
+    expect(dynamic.getRoom(r2.roomId)).not.toBeNull();
+
+    // 固定コードルームは接続0でTTL超過しても破棄しない
+    let fixedNow = 1000;
+    const fixed = createRoomRegistry({
+      idleRoomTtlMs: 1000,
+      now: () => fixedNow,
+      roomCode: "PLAY01",
+    });
+    fixedNow += 10_000;
+    expect(fixed.pruneIdleRooms(() => false)).toEqual([]);
+    expect(fixed.findRoomByCode("PLAY01")).not.toBeNull();
+  });
 });
 
 describe("接続チケットの取り出し", () => {

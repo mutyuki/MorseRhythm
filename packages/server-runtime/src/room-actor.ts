@@ -60,6 +60,8 @@ export interface RoomActor {
   readonly submit: (playerId: PlayerId, score: number) => void;
 }
 
+const MAX_DIAGNOSTICS = 200;
+
 /**
  * 部屋の状態更新を単一処理列へ通す。提出・切断・確定・ホスト切断の
  * 到着順がそのまま結果になる。
@@ -75,6 +77,13 @@ export function createRoomActor(options: RoomActorOptions = {}): RoomActor {
   let hp = options.hp ?? 1000;
   let hostDisconnected = false;
   let roundResolved = true;
+
+  const pushDiagnostic = (record: DisconnectRecord) => {
+    if (diagnostics.length >= MAX_DIAGNOSTICS) {
+      diagnostics.splice(0, diagnostics.length - MAX_DIAGNOSTICS + 1);
+    }
+    diagnostics.push(record);
+  };
 
   const pushFinish = (reason: FinishReason) => {
     if (!finishes.some((request) => request.reason === reason)) {
@@ -98,7 +107,7 @@ export function createRoomActor(options: RoomActorOptions = {}): RoomActor {
         if (!roundResolved) {
           excluded.add(command.playerId);
         }
-        diagnostics.push({
+        pushDiagnostic({
           detectedAtMs: command.atMs,
           playerId: command.playerId,
           reason: "participant_disconnected",
@@ -113,7 +122,7 @@ export function createRoomActor(options: RoomActorOptions = {}): RoomActor {
           return null;
         }
         hostDisconnected = true;
-        diagnostics.push({
+        pushDiagnostic({
           detectedAtMs: command.atMs,
           playerId: null,
           reason: "host_disconnected",
@@ -165,6 +174,7 @@ export function createRoomActor(options: RoomActorOptions = {}): RoomActor {
   return {
     beginRound: () => {
       roundResolved = false;
+      excluded.clear();
     },
     clearFinishRequests: () => {
       finishes.length = 0;
