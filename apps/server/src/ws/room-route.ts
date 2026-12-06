@@ -62,6 +62,7 @@ interface RoomState {
   collectWindow: ReturnType<typeof createCollectWindow> | null;
   readonly connections: Map<SocketPort, Connection>;
   currentPhase: string;
+  currentRoundId: string | null;
   hasClockModel: boolean;
   hostDisconnectQueued: boolean;
   inputWindowStartServerMs: number;
@@ -167,6 +168,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
       scheduledStartsAtMs: null,
       connections: new Map(),
       currentPhase: "lobby",
+      currentRoundId: null,
       hostDisconnectQueued: false,
       lastResolvedKey: null,
       room,
@@ -178,6 +180,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
   const resetRoundState = (state: RoomState) => {
     state.attempts = null;
     state.collectWindow = null;
+    state.currentRoundId = null;
     state.lastResolvedKey = null;
     state.preparedRoundId = null;
     state.scheduled = null;
@@ -236,6 +239,13 @@ export function createRoomService(registry: RoomRegistry): RoomService {
         const previousPhase = state.currentPhase;
         if (typeof gameView.phase === "string") {
           state.currentPhase = gameView.phase;
+        }
+        const nextRoundId =
+          typeof gameView.roundId === "string" ? gameView.roundId : null;
+        if (nextRoundId !== state.currentRoundId) {
+          state.currentRoundId = nextRoundId;
+          state.attempts = null;
+          state.collectWindow = null;
         }
         if (gameView.phase === "ended" && previousPhase !== "ended") {
           resetRoundState(state);
@@ -665,11 +675,25 @@ export function createRoomService(registry: RoomRegistry): RoomService {
               sendError(socket, fallbackSession, "INVALID_PHASE");
               return;
             }
+            if (
+              (state.currentPhase !== "perform" &&
+                state.currentPhase !== "collect") ||
+              (state.currentRoundId !== null &&
+                message.roundId !== state.currentRoundId)
+            ) {
+              sendError(
+                socket,
+                connection.sessionId,
+                "STALE_ATTEMPT",
+                requestId
+              );
+              return;
+            }
             if (!state.attempts) {
               state.attempts = createAttemptStore({
                 battleId: state.battleId,
                 deadlineMs:
-                  state.collectWindow?.deadlineMs() ?? registry.now() + 5000,
+                  state.collectWindow?.deadlineMs() ?? registry.now() + 10_000,
                 epoch: EPOCH,
                 roundId: message.roundId,
               });

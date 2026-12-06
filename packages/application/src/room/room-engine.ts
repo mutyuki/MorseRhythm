@@ -552,16 +552,23 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
   const currentBattleId = () => asBattleId(`battle-${battleCounter}`);
 
   const resolveCurrentRound = () => {
-    if (!state.battle) {
+    const roundId = state.battle?.roundId;
+    if (!(state.battle && roundId)) {
       return;
     }
-    const scores = state.eligible.map(
+    const included = state.eligible.filter(
+      (playerId) => participants.get(playerId)?.session.connected === true
+    );
+    const excluded = state.eligible.filter(
+      (playerId) => !included.includes(playerId)
+    );
+    if (included.length === 0) {
+      finishIfEveryoneLeft();
+      return;
+    }
+    const scores = included.map(
       (playerId) => state.submissions.get(playerId)?.score ?? 0
     );
-    const { roundId } = state.battle;
-    if (!roundId) {
-      return;
-    }
     const result = runCommand(state.battle, {
       revision: state.battle.revision + 1,
       roundId,
@@ -573,12 +580,13 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     }
 
     const lastScores = new Map<PlayerId, number>();
-    state.eligible.forEach((playerId, index) => {
-      lastScores.set(playerId, scores[index] ?? 0);
+    included.forEach((playerId, index) => {
+      const value = scores[index] ?? 0;
+      lastScores.set(playerId, value);
       const participant = participants.get(playerId);
       if (participant) {
-        participant.score = scores[index] ?? 0;
-        participant.totalScore += scores[index] ?? 0;
+        participant.score = value;
+        participant.totalScore += value;
       }
     });
 
@@ -598,16 +606,16 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         result: {
           damage: Number((damage.numerator / damage.denominator).toFixed(1)),
           denominator: scores.length,
-          excludedPlayerIds: [],
+          excludedPlayerIds: excluded,
           hpAfter: Number((hpAfter.numerator / hpAfter.denominator).toFixed(1)),
           hpBefore: Number(
             (hpBefore.numerator / hpBefore.denominator).toFixed(1)
           ),
-          includedPlayerIds: [...state.eligible],
+          includedPlayerIds: [...included],
           resolvedAtServerMonoMs: asServerMonoMs(state.revision),
           resultId: result.lastResolution?.resultId ?? "round-result",
           roundId,
-          scores: state.eligible.map((playerId, index) => {
+          scores: included.map((playerId, index) => {
             const breakdown = state.submissions.get(playerId);
             return {
               counts: {
@@ -1012,6 +1020,9 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           session.connected = false;
           session.listeners.clear();
           sessions.delete(sessionId);
+          if (session.role === "participant") {
+            finishIfEveryoneLeft();
+          }
           broadcast();
         },
         send: (message) => handle(session, message),

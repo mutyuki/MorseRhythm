@@ -35,6 +35,8 @@
   let submitError = $state<string | null>(null);
   let submitted = $state(false);
   let currentRound = "";
+  let scheduledTimerRound = "";
+  let submittedNotesLen = 0;
   let flushedCollectRound = "";
   let scoredRound = "";
   let activePointer: number | null = null;
@@ -85,14 +87,17 @@
     const roundKey = `${view.battleId}:${view.roundId}`;
     if (roundKey !== currentRound) {
       currentRound = roundKey;
+      scheduledTimerRound = "";
+      submittedNotesLen = 0;
       notes = [];
       pressed = false;
       submitted = false;
       submitError = null;
     }
-    if (w1Timer) {
+    if (scheduledTimerRound === roundKey) {
       return;
     }
+    scheduledTimerRound = roundKey;
     const start = bundle.inputStartClientMs();
     const window = view.round.inputWindow;
     const startAt = start ?? performance.timeOrigin + performance.now();
@@ -196,6 +201,8 @@
     activePointer = null;
     notes = [];
     submitted = false;
+    scheduledTimerRound = "";
+    submittedNotesLen = 0;
     joined = false;
     await join();
   }
@@ -217,6 +224,9 @@
     void bundle.controller.submitReal(0, sentNotes).then((result) => {
       submitted = false;
       submitError = result.ok ? null : result.error;
+      if (result.ok) {
+        submittedNotesLen = Math.max(submittedNotesLen, sentNotes.length);
+      }
       if (result.ok && sentNotes !== notes && pressable) submit();
     });
   }
@@ -255,15 +265,19 @@
   }
 
   function finishAtDeadline() {
+    let addedHeld = false;
     if (pressed) {
       pressed = false;
       activePointer = null;
+      addedHeld = true;
       notes = [
         ...notes,
         noteOf(pressStart, (bundle?.inputStartClientMs() ?? pressStart) + (view?.round ? view.round.inputWindow.endsAtServerMonoMs - view.round.inputWindow.startsAtServerMonoMs : 0)),
       ];
     }
-    submit();
+    if (addedHeld || notes.length > submittedNotesLen) {
+      submit();
+    }
   }
 </script>
 
@@ -273,7 +287,7 @@
   class="phone"
 >
   {#if !joined}
-    <section class="register">
+    <form class="register" onsubmit={(e) => { e.preventDefault(); void join(); }}>
       <h1>MorseRhythm</h1>
       <label class="outline" for="name">ニックネーム</label>
       <input
@@ -312,13 +326,12 @@
       <button
         class="join"
         disabled={joining || name.trim().length === 0}
-        onclick={join}
-        type="button"
+        type="submit"
       >
         {joining ? "参加中…" : "参加"}
       </button>
       {#if error}<p class="error">{error}</p>{/if}
-    </section>
+    </form>
   {:else}
     <section class="play">
       {#if pressable && !scoreOverlay}
