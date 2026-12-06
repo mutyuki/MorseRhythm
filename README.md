@@ -121,7 +121,7 @@ pnpm dlx @go-task/cli@3.55.0 ci
 
 ## 本番相当の試遊（dist配信＋ローカルHTTPS）
 
-1. `pnpm build` で `apps/web/dist` を作り、`apps/server` を起動する。
+1. `pnpm build` で `apps/web/dist` を作り、`ROOM_CODE=PLAY01` を付けて `apps/server` を起動する（紙QRは `https://<LAN IP>:<port>/join/PLAY01` を指す）。`ROOM_CODE` は `A-Z0-9` 1〜12文字。未設定の開発時だけランダムになる。
 2. 同一LANのPCで `https://<LAN IP>:<port>/` を開く（ホスト画面）。
 3. スマホで紙QRの `/join/<固定コード>` を開き、名前と図形を選んで「参加」を押す。
 4. PCで`開始`を押す（音声有効化と開始を同時に行う）。スマホのピンクの面を押して遊ぶ。

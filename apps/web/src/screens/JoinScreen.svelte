@@ -72,7 +72,7 @@
       0,
       startAt +
         (window.endsAtServerMonoMs - window.startsAtServerMonoMs) -
-        performance.now()
+        (performance.timeOrigin + performance.now())
     );
     w1Timer = setTimeout(() => {
       w1Timer = null;
@@ -172,7 +172,7 @@
       return;
     }
     pressed = true;
-    pressStart = performance.now();
+    pressStart = performance.timeOrigin + performance.now();
   }
 
   function up(event?: PointerEvent) {
@@ -192,7 +192,10 @@
   function finishAtDeadline() {
     if (pressed) {
       pressed = false;
-      notes = [...notes, noteOf(pressStart, performance.now())];
+      notes = [
+        ...notes,
+        noteOf(pressStart, performance.timeOrigin + performance.now()),
+      ];
     }
     submit();
   }

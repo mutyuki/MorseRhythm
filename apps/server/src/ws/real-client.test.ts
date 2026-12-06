@@ -112,9 +112,16 @@ describe("実通信GameClient", () => {
       durationMs: note.durationUnits * unit,
       startMs: note.startUnits * unit,
     }));
+    const judged: string[] = [];
+    host.subscribeEffects((event) => {
+      if (event.type === "note_judged") {
+        judged.push(event.playerId);
+      }
+    });
     const result = await participant.controller.submitReal(0, played);
     expect(result.ok).toBe(true);
     await waitFor(() => host.view().boss.hp === 900);
+    expect(judged.length).toBeGreaterThan(0);
 
     expect(host.view().roomCode).toBe(participant.view().roomCode);
     host.controller.dispose();

@@ -11,6 +11,15 @@ describe("部屋レジストリとチケット", () => {
     expect(invalid.createRoom().room.code).not.toBe("bad code");
   });
 
+  it("固定コードでcreate_roomを再送しても同じ部屋を再利用する", () => {
+    const registry = createRoomRegistry({ roomCode: "MORSE" });
+    const first = registry.createRoom();
+    const second = registry.createRoom();
+    expect(second.room.roomId).toBe(first.room.roomId);
+    expect(second.ticket.roomCode).toBe("MORSE");
+    expect(registry.listRooms()).toHaveLength(1);
+  });
+
   it("ホスト用チケットは部屋に紐づき、1回だけ使える", () => {
     const registry = createRoomRegistry();
     const { room, ticket } = registry.createRoom();

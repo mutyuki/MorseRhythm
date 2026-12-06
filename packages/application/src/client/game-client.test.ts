@@ -340,3 +340,40 @@ describe("UI用の公開契約", () => {
     expect(events).toHaveLength(1);
   });
 });
+
+describe("終了からの再戦", () => {
+  it("同じ部屋で新しいbattleを始め、席・図形・名前を保ち自動readyにする", async () => {
+    const { engine, host } = setup({ maxHp: 100, maxRounds: 1 });
+    await host.actions.createRoom();
+    const player = participant(engine, "a");
+    await player.actions.joinRoom("ROOM1", "あおい", "triangle");
+    await player.actions.ready();
+    await host.actions.enableHostAudio();
+    await host.actions.startBattle();
+    const firstBattle = host.getSnapshot().battleId;
+    const example = player.getSnapshot().round?.example;
+    if (!example) {
+      throw new Error("example");
+    }
+    const unit = 60_000 / 120 / 4;
+    await player.actions.submitAttempt(
+      example.notes.map((note) => ({
+        durationMs: note.durationUnits * unit,
+        startMs: note.startUnits * unit,
+      }))
+    );
+    expect(host.getSnapshot().outcome).toBe("won");
+    expect(host.getSnapshot().phase).toBe("ended");
+
+    const result = await host.actions.startBattle();
+    expect(result.ok).toBe(true);
+    const view = host.getSnapshot();
+    expect(view.battleId).not.toBe(firstBattle);
+    expect(view.boss.hp).toBe(100);
+    expect(view.outcome).toBeNull();
+    expect(view.players[0]?.displayName).toBe("あおい");
+    expect(view.players[0]?.avatarShape).toBe("triangle");
+    expect(view.players[0]?.totalScore).toBe(0);
+    expect(player.getSnapshot().players[0]?.totalScore).toBe(0);
+  });
+});
