@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { enemyBand } from "./metrics.js";
+
   let {
     hp,
     maxHp,
@@ -13,19 +15,29 @@
     trackRadius?: number;
   } = $props();
 
-  const ratio = $derived(maxHp > 0 ? Math.min(1, Math.max(0, hp / maxHp)) : 0);
-  const inner = $derived(145 + (1 - ratio) * 70);
+  const band = $derived(enemyBand(hp, maxHp));
+  // 相似形の空洞を重心から広げ、どの辺もHP比に応じて削る。
+  const inradius = $derived(shape === "triangle" ? 115 : shape === "square" ? 230 / Math.SQRT2 : 230);
+  const innerScale = $derived(1 - band / inradius);
 </script>
 
-<svg aria-hidden="true" class="enemy" viewBox="0 0 460 460">
+{#snippet silhouette(className: string)}
   {#if shape === "square"}
-    <polygon class="outline" points="230,4 456,230 230,456 4,230" />
+    <polygon class={className} points="230,0 460,230 230,460 0,230" />
   {:else if shape === "triangle"}
-    <polygon class="outline" points="230,4 425.722741,343 34.277259,343" />
+    <polygon class={className} points="230,0 429.185843,345 30.814157,345" />
   {:else}
-    <circle class="outline" cx="230" cy="230" r="226" />
+    <circle class={className} cx="230" cy="230" r="230" />
   {/if}
-  <circle class="void" cx="230" cy="230" r={shape === "triangle" ? inner * 0.72 : inner} />
+{/snippet}
+
+<svg aria-hidden="true" class="enemy" viewBox="0 0 460 460">
+  {#if band > 0}
+    {@render silhouette("outline")}
+    <g transform={`translate(230 230) scale(${innerScale}) translate(-230 -230)`}>
+      {@render silhouette("void")}
+    </g>
+  {/if}
   <circle class="track" cx="230" cy="230" r={trackRadius} />
   <circle class="dot" cx="230" cy="230" r={coreRadius} />
 </svg>
