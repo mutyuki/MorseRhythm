@@ -2,10 +2,13 @@ import type { GameView } from "@morse/application";
 import { describe, expect, it } from "vitest";
 
 import {
+  buildNote,
   canPreArm,
   canPress,
   isInAppBrowser,
+  parsePublicRoomCode,
   resultText,
+  scoreTierOf,
   waitReasonOf,
   waitSubtext,
   waitText,
@@ -260,5 +263,90 @@ describe("スマホ画面の状態", () => {
     expect(waitSubtext(view({ phase: "perform" }), "wait")).toBeNull();
     expect(waitSubtext(view({ phase: "lobby" }), "rematch")).toBeNull();
     expect(waitSubtext(null, "wait")).toBeNull();
+  });
+
+  it("スコアに応じたティアと色トークンを返す", () => {
+    expect(scoreTierOf(100)).toEqual({
+      colorVar: "var(--mr-judge-perfect)",
+      id: "perfect",
+      label: "PERFECT!!",
+    });
+    expect(scoreTierOf(99)).toEqual({
+      colorVar: "var(--mr-hit)",
+      id: "great",
+      label: "GREAT!",
+    });
+    expect(scoreTierOf(80)).toEqual({
+      colorVar: "var(--mr-hit)",
+      id: "great",
+      label: "GREAT!",
+    });
+    expect(scoreTierOf(79)).toEqual({
+      colorVar: "var(--mr-player)",
+      id: "nice",
+      label: "NICE!",
+    });
+    expect(scoreTierOf(50)).toEqual({
+      colorVar: "var(--mr-player)",
+      id: "nice",
+      label: "NICE!",
+    });
+    expect(scoreTierOf(49)).toEqual({
+      colorVar: "var(--mr-wait)",
+      id: "next",
+      label: "NEXT!",
+    });
+    expect(scoreTierOf(0)).toEqual({
+      colorVar: "var(--mr-wait)",
+      id: "next",
+      label: "NEXT!",
+    });
+    expect(scoreTierOf(null)).toEqual({
+      colorVar: "var(--mr-wait)",
+      id: "next",
+      label: "NEXT!",
+    });
+  });
+
+  it("押下ノートの上下クランプと大幅遅延ノートの破棄を行う", () => {
+    // 通常範囲
+    expect(buildNote(1250, 1400, 1000, 4000)).toEqual({
+      durationMs: 150,
+      startMs: 250,
+    });
+    // 先行入力の下限クランプ (-400ms)
+    expect(buildNote(400, 600, 1000, 4000)).toEqual({
+      durationMs: 200,
+      startMs: -400,
+    });
+    // 軽微な遅延 (windowMs + 500 超、windowMs + 700 未満) は windowMs + 500 へクランプ
+    expect(buildNote(5600, 5700, 1000, 4000)).toEqual({
+      durationMs: 100,
+      startMs: 4500,
+    });
+    // 大幅遅延 (>= windowMs + 700) はラウンド無効化を防ぐため破棄
+    expect(buildNote(5700, 5800, 1000, 4000)).toBeNull();
+    expect(buildNote(6500, 6600, 1000, 4000)).toBeNull();
+    // 異常に長い durationMs も windowMs + 500 へ収める
+    expect(buildNote(1000, 9000, 1000, 4000)).toEqual({
+      durationMs: 4500,
+      startMs: 0,
+    });
+    // windowMs 不明時は下限のみ適用
+    expect(buildNote(1000, 1000, 1000, null)).toEqual({
+      durationMs: 1,
+      startMs: 0,
+    });
+  });
+
+  it("/public-room 応答から有効な部屋コードだけを取り出す", () => {
+    expect(parsePublicRoomCode({ roomCode: " ab12 " })).toBe("AB12");
+    expect(parsePublicRoomCode({ roomCode: "ROOM_01-A" })).toBe("ROOM_01-A");
+    expect(parsePublicRoomCode({ roomCode: "" })).toBeNull();
+    expect(parsePublicRoomCode({ roomCode: null })).toBeNull();
+    expect(parsePublicRoomCode({ roomCode: "TOO_LONG_CODE_999" })).toBeNull();
+    expect(parsePublicRoomCode({ roomCode: "BAD CODE!" })).toBeNull();
+    expect(parsePublicRoomCode(null)).toBeNull();
+    expect(parsePublicRoomCode([])).toBeNull();
   });
 });

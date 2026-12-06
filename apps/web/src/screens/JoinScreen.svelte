@@ -5,10 +5,13 @@
   import { connectRealClient } from "../bootstrap/real-client.js";
   import PlayerShape from "../ui/PlayerShape.svelte";
   import {
+    buildNote,
     canPreArm,
     canPress,
     isInAppBrowser,
+    parsePublicRoomCode,
     resultText,
+    scoreTierOf,
     waitReasonOf,
     waitSubtext,
     waitText,
@@ -56,21 +59,30 @@
   }
 
   const initialProfile = loadProfile();
+  const tabId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   let view = $state<GameView | null>(null);
   let bundle = $state<Awaited<ReturnType<typeof connectRealClient>> | null>(null);
   let name = $state(initialProfile.name);
   let shape = $state<Shape>(initialProfile.shape);
   let coreShape = $state<Shape>(initialProfile.coreShape);
+  let discoveredRoomCode = $state("");
+  let manualRoomCode = $state("");
+  let discoveringRoom = $state(false);
   let error = $state<string | null>(null);
   let joining = $state(false);
   let joined = $state(false);
   let pressed = $state(false);
   let holdKind = $state<"dot" | "dash">("dot");
+  let tapSeq = $state(0);
   let notes = $state<{ durationMs: number; startMs: number }[]>([]);
   let pressStart = 0;
   let stop: (() => void) | null = null;
   let stopEffects: (() => void) | null = null;
+  let roomChannel: BroadcastChannel | null = null;
   let hostDisconnected = $state(false);
   let scoreOverlay = $state(false);
   let lastScore = $state<number | null>(null);
@@ -94,9 +106,24 @@
   let scoreTimer: ReturnType<typeof setTimeout> | null = null;
   let wakeLock: WakeLockSentinel | null = null;
 
+  const normalizedPropRoomCode = $derived(roomCode.trim().toUpperCase());
+  const effectiveRoomCode = $derived(
+    normalizedPropRoomCode ||
+      discoveredRoomCode ||
+      manualRoomCode.trim().toUpperCase()
+  );
+  const showRoomCodeInput = $derived(
+    normalizedPropRoomCode === "" &&
+      discoveredRoomCode === "" &&
+      !discoveringRoom
+  );
   const self = $derived(
     view?.players.find((player) => player.playerId === view?.selfPlayerId) ?? null
   );
+  const ownShape = $derived<Shape>(self?.avatarShape ?? shape);
+  const ownCoreShape = $derived<Shape>(self?.avatarCoreShape ?? coreShape);
+  const ownName = $derived(self?.displayName ?? name.trim());
+  const scoreTier = $derived(scoreTierOf(lastScore));
   const reason = $derived(
     view ? waitReasonOf(view, hostDisconnected) : "reconnecting"
   );
@@ -145,6 +172,44 @@
     }
   }
 
+  function closeRoomChannel() {
+    if (!roomChannel) {
+      return;
+    }
+    try {
+      roomChannel.close();
+    } catch {}
+    roomChannel = null;
+  }
+
+  function claimRoomChannel(code: string) {
+    closeRoomChannel();
+    if (typeof BroadcastChannel === "undefined" || code.length === 0) {
+      return;
+    }
+    try {
+      const channel = new BroadcastChannel(`morse-rhythm:room:${code}`);
+      channel.onmessage = (event: MessageEvent<unknown>) => {
+        const msg = event.data as {
+          readonly tabId?: unknown;
+          readonly type?: unknown;
+        } | null;
+        if (
+          msg &&
+          msg.type === "claim" &&
+          typeof msg.tabId === "string" &&
+          msg.tabId !== tabId &&
+          joined &&
+          !joining
+        ) {
+          void exitRoom("別のタブで参加しました");
+        }
+      };
+      roomChannel = channel;
+      channel.postMessage({ tabId, type: "claim" });
+    } catch {}
+  }
+
   function clearScoreOverlay() {
     scoreOverlay = false;
     if (scoreTimer) {
@@ -187,6 +252,7 @@
     submitError = null;
     pressed = false;
     holdKind = "dot";
+    tapSeq = 0;
     activePointer = null;
     keyboardPressed = false;
     notes = [];
@@ -204,7 +270,40 @@
     if (typeof navigator !== "undefined" && isInAppBrowser(navigator.userAgent)) {
       inAppBrowser = true;
     }
+    const discoveryController = new AbortController();
+    let discoveryTimer: ReturnType<typeof setTimeout> | null = null;
+    if (roomCode.trim() === "") {
+      discoveringRoom = true;
+      discoveryTimer = setTimeout(() => {
+        discoveryController.abort();
+      }, 3000);
+      void (async () => {
+        try {
+          const response = await fetch(`${window.location.origin}/public-room`, {
+            headers: { accept: "application/json" },
+            signal: discoveryController.signal,
+          });
+          const contentType = response.headers.get("content-type") ?? "";
+          if (
+            response.ok &&
+            contentType.toLowerCase().includes("application/json")
+          ) {
+            const parsed = parsePublicRoomCode(await response.json());
+            if (parsed) {
+              discoveredRoomCode = parsed;
+            }
+          }
+        } catch {} finally {
+          if (discoveryTimer) {
+            clearTimeout(discoveryTimer);
+            discoveryTimer = null;
+          }
+          discoveringRoom = false;
+        }
+      })();
+    }
     const leave = () => {
+      closeRoomChannel();
       releaseWakeLock();
       bundle?.controller.dispose();
     };
@@ -218,6 +317,9 @@
         cancel();
       } else if (joined) {
         void acquireWakeLock();
+        if (view?.connection === "offline" && !joining) {
+          void reconnect();
+        }
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -255,6 +357,12 @@
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
+      if (discoveryTimer) {
+        clearTimeout(discoveryTimer);
+        discoveryTimer = null;
+      }
+      discoveryController.abort();
+      closeRoomChannel();
       releaseWakeLock();
       clearTimers();
       stop?.();
@@ -386,13 +494,18 @@
       error = "名前を入力してください";
       return false;
     }
+    const targetRoomCode = effectiveRoomCode;
+    if (targetRoomCode.length === 0) {
+      error = "部屋コードを入力してください";
+      return false;
+    }
     joining = true;
     error = null;
     try {
       const connected = await connectRealClient({
         origin: window.location.origin,
         role: "participant",
-        roomCode,
+        roomCode: targetRoomCode,
       });
       const result = await connected.joinAs(trimmed, shape, coreShape);
       if (!result.ok) {
@@ -443,6 +556,7 @@
             (score) => score.playerId === selfId
           );
           if (ownScore) {
+            submitError = null;
             lastScore = ownScore.score;
             scoreOverlay = true;
             if (scoreTimer) {
@@ -456,6 +570,7 @@
         }
       });
       joined = true;
+      claimRoomChannel(targetRoomCode);
       void acquireWakeLock();
       return true;
     } catch {
@@ -485,8 +600,9 @@
     await connectAndJoin();
   }
 
-  async function exitRoom() {
+  async function exitRoom(notice: string | null = null) {
     if (joining) return;
+    closeRoomChannel();
     releaseWakeLock();
     clearTimers();
     const currentBundle = bundle;
@@ -498,7 +614,7 @@
     view = null;
     resetPlayState();
     joined = false;
-    error = null;
+    error = notice;
     if (currentBundle) {
       try {
         const client = currentBundle.controller.participants[0]?.client;
@@ -515,10 +631,11 @@
 
   function noteOf(startMs: number, endMs: number) {
     const base = bundle?.inputStartClientMs() ?? startMs;
-    return {
-      durationMs: Math.max(1, endMs - startMs),
-      startMs: Math.max(-400, startMs - base),
-    };
+    const inputWindow = view?.round?.inputWindow;
+    const windowMs = inputWindow
+      ? inputWindow.endsAtServerMonoMs - inputWindow.startsAtServerMonoMs
+      : null;
+    return buildNote(startMs, endMs, base, windowMs);
   }
 
   function submit(allowCollect = false) {
@@ -548,6 +665,7 @@
   function startPress() {
     pressed = true;
     holdKind = "dot";
+    tapSeq += 1;
     clearHoldTimer();
     holdTimer = setTimeout(() => {
       holdTimer = null;
@@ -560,7 +678,7 @@
     }, dashThresholdMs);
     pressStart = performance.timeOrigin + performance.now();
     try {
-      navigator.vibrate?.(15);
+      navigator.vibrate?.(12);
     } catch {}
   }
 
@@ -576,11 +694,14 @@
     const deadline = inputWindow
       ? base + inputWindow.endsAtServerMonoMs - inputWindow.startsAtServerMonoMs
       : Number.POSITIVE_INFINITY;
-    notes = [
-      ...notes,
-      noteOf(pressStart, Math.min(performance.timeOrigin + performance.now(), deadline)),
-    ];
-    submit();
+    const nextNote = noteOf(
+      pressStart,
+      Math.min(performance.timeOrigin + performance.now(), deadline)
+    );
+    if (nextNote) {
+      notes = [...notes, nextNote];
+      submit();
+    }
   }
 
   function down(event: PointerEvent) {
@@ -622,18 +743,18 @@
       holdKind = "dot";
       activePointer = null;
       keyboardPressed = false;
-      addedHeld = true;
-      notes = [
-        ...notes,
-        noteOf(
-          pressStart,
-          (bundle?.inputStartClientMs() ?? pressStart) +
-            (view?.round
-              ? view.round.inputWindow.endsAtServerMonoMs -
-                view.round.inputWindow.startsAtServerMonoMs
-              : 0)
-        ),
-      ];
+      const nextNote = noteOf(
+        pressStart,
+        (bundle?.inputStartClientMs() ?? pressStart) +
+          (view?.round
+            ? view.round.inputWindow.endsAtServerMonoMs -
+              view.round.inputWindow.startsAtServerMonoMs
+            : 0)
+      );
+      if (nextNote) {
+        addedHeld = true;
+        notes = [...notes, nextNote];
+      }
     }
     if (addedHeld || notes.length > submittedNotesLen) {
       submit(true);
@@ -662,6 +783,22 @@
         </div>
       {/if}
       <h1>MorseRhythm</h1>
+      {#if showRoomCodeInput}
+        <label class="room-code-label" for="room-code">部屋コード</label>
+        <input
+          autocapitalize="characters"
+          autocomplete="off"
+          bind:value={manualRoomCode}
+          class="room-code-input"
+          disabled={joining}
+          enterkeyhint="next"
+          id="room-code"
+          maxlength="12"
+          placeholder="ABCD"
+          spellcheck="false"
+          type="text"
+        />
+      {/if}
       <label class="outline" for="name">ニックネーム</label>
       <input
         autocomplete="nickname"
@@ -707,7 +844,7 @@
       </div>
       <button
         class="join"
-        disabled={joining || name.trim().length === 0}
+        disabled={joining || name.trim().length === 0 || effectiveRoomCode.length === 0}
         type="submit"
       >
         {joining ? "参加中…" : "参加"}
@@ -729,6 +866,11 @@
           onblur={cancel}
           oncontextmenu={(e) => e.preventDefault()}
         >
+          {#if tapSeq > 0}
+            {#key tapSeq}
+              <span aria-hidden="true" class="press-ripple"></span>
+            {/key}
+          {/if}
           <span class="press-square">
             {#if pressed}
               <span class="hold-label">{holdKind === "dash" ? "━━ ツー" : "● トン"}</span>
@@ -738,29 +880,55 @@
           </span>
         </button>
       {:else if scoreOverlay}
-        <p class="score">{lastScore ?? "—"}</p>
+        <div
+          class="score-card"
+          data-tier={scoreTier.id}
+          role="status"
+          style={`--tier-color:${scoreTier.colorVar}`}
+        >
+          <p class="score-tier">{scoreTier.label}</p>
+          <p class="score">
+            <span class="score-num">{lastScore ?? "—"}</span>
+            {#if lastScore !== null}
+              <span class="score-unit">点</span>
+            {/if}
+          </p>
+        </div>
       {:else}
-        <div class="wait">
-          {#if reason === "ended"}
-            <p class="big">{resultText(view ?? ({} as GameView))}</p>
-            <p class="total-score">{self?.totalScore ?? 0}点</p>
-            <button class="exit" onclick={() => void exitRoom()} type="button">
-              退出
-            </button>
-          {:else}
-            <p class="big">{waitText(reason)}</p>
-            {#if subtext}
-              <p class="subtext">{subtext}</p>
-            {/if}
-            {#if reason === "wait" || reason === "rematch" || reason === "pending"}
-              <p class="morse-legend">● トン（短押し）　━━ ツー（長押し）</p>
-            {/if}
-            {#if reason === "reconnecting"}
-              <button class="reconnect" disabled={joining} onclick={reconnect} type="button">
-                再接続
+        <div class="wait-stage">
+          <div class="identity-pill" aria-label={`あなたのアイコン ${ownName}`}>
+            <span class="identity-icon">
+              <PlayerShape shape={ownShape} coreShape={ownCoreShape} />
+            </span>
+            <span class="identity-name">{ownName}</span>
+          </div>
+          <div
+            class="wait"
+            class:count-in={reason === "wait" && view?.phase === "count_in"}
+            class:outcome-clear={reason === "ended" && view?.outcome === "won"}
+            class:outcome-failed={reason === "ended" && view?.outcome === "lost"}
+          >
+            {#if reason === "ended"}
+              <p class="big">{resultText(view ?? ({} as GameView))}</p>
+              <p class="total-score">{self?.totalScore ?? 0}点</p>
+              <button class="exit" onclick={() => void exitRoom()} type="button">
+                退出
               </button>
+            {:else}
+              <p class="big">{waitText(reason)}</p>
+              {#if subtext}
+                <p class="subtext">{subtext}</p>
+              {/if}
+              {#if reason === "wait" || reason === "rematch" || reason === "pending"}
+                <p class="morse-legend">● トン（短押し）　━━ ツー（長押し）</p>
+              {/if}
+              {#if reason === "reconnecting"}
+                <button class="reconnect" disabled={joining} onclick={reconnect} type="button">
+                  再接続
+                </button>
+              {/if}
             {/if}
-          {/if}
+          </div>
         </div>
       {/if}
       {#if submitError}
@@ -861,6 +1029,14 @@
     cursor: pointer;
   }
   .shape-label { margin: 0; font-size: 20px; }
+  .room-code-label { margin: 0; font-size: 16px; color: var(--mr-player); letter-spacing: 0.06em; }
+  .room-code-input {
+    height: 48px;
+    font-size: 20px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    text-align: center;
+  }
   h1 { margin: 0 0 1dvh; font-size: 1.6rem; }
   .outline {
     font-size: 28px;
@@ -895,8 +1071,20 @@
     padding: 0;
     box-sizing: border-box;
     cursor: pointer;
+    transition:
+      transform 120ms ease-out,
+      border-color 120ms ease-out,
+      box-shadow 120ms ease-out,
+      background-color 120ms ease-out;
   }
-  .shapes button.selected { border-color: var(--mr-ink); }
+  .shapes button.selected {
+    border-color: var(--mr-player);
+    background: color-mix(in srgb, var(--mr-player) 12%, transparent);
+    box-shadow:
+      0 0 14px color-mix(in srgb, var(--mr-player) 60%, transparent),
+      inset 0 0 10px color-mix(in srgb, var(--mr-player) 22%, transparent);
+    transform: scale(1.06);
+  }
   .join {
     width: 200px;
     height: 72px;
@@ -906,6 +1094,30 @@
     color: var(--mr-ink);
     font: inherit;
     font-size: 32px;
+    transition:
+      transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 140ms ease,
+      background-color 140ms ease;
+  }
+  .join:not(:disabled) {
+    cursor: pointer;
+    background: color-mix(in srgb, var(--mr-enemy) 12%, transparent);
+    box-shadow:
+      0 0 18px color-mix(in srgb, var(--mr-enemy) 58%, transparent),
+      inset 0 0 12px color-mix(in srgb, var(--mr-enemy) 22%, transparent);
+  }
+  .join:not(:disabled):hover {
+    background: color-mix(in srgb, var(--mr-enemy) 22%, transparent);
+    box-shadow:
+      0 0 26px color-mix(in srgb, var(--mr-enemy) 78%, transparent),
+      inset 0 0 16px color-mix(in srgb, var(--mr-enemy) 32%, transparent);
+  }
+  .join:not(:disabled):active {
+    transform: scale(0.94);
+    background: color-mix(in srgb, var(--mr-enemy) 32%, transparent);
+    box-shadow:
+      0 0 12px color-mix(in srgb, var(--mr-enemy) 65%, transparent),
+      inset 0 0 18px color-mix(in srgb, var(--mr-enemy) 40%, transparent);
   }
   .join:disabled { opacity: 0.4; }
   .error { margin: 0; color: var(--mr-judge-miss); font-size: 16px; }
@@ -947,8 +1159,43 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
+    transition: box-shadow 80ms ease-out;
+  }
+  .press-face.pressed {
+    box-shadow:
+      inset 0 0 38px 4px color-mix(in srgb, var(--mr-hit) 36%, transparent),
+      inset 0 0 0 3px color-mix(in srgb, var(--mr-hit) 58%, transparent);
+  }
+  .press-face.dash {
+    box-shadow:
+      inset 0 0 64px 8px color-mix(in srgb, var(--mr-hit) 58%, transparent),
+      inset 0 0 0 6px var(--mr-hit);
+  }
+  .press-ripple {
+    position: absolute;
+    width: min(88vw, 46dvh);
+    height: min(88vw, 46dvh);
+    min-height: 40dvh;
+    border: 3px solid var(--mr-hit);
+    box-shadow: 0 0 20px color-mix(in srgb, var(--mr-hit) 72%, transparent);
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 0;
+    animation: press-ripple 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  @keyframes press-ripple {
+    0% {
+      opacity: 0.92;
+      transform: scale(0.96);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.24);
+    }
   }
   .press-square {
+    position: relative;
+    z-index: 1;
     width: min(88vw, 46dvh);
     height: min(88vw, 46dvh);
     min-height: 40dvh;
@@ -958,21 +1205,65 @@
     place-items: center;
     font-size: clamp(28px, 9.5vw, 40px);
     pointer-events: none;
-    transition: transform 40ms ease-out;
+    transition: transform 40ms ease-out, box-shadow 80ms ease-out;
   }
   .press-face.pressed .press-square {
     background: var(--mr-hit);
     color: var(--mr-bg);
+    box-shadow: 0 0 28px color-mix(in srgb, var(--mr-hit) 55%, transparent);
     transform: scale(0.96);
   }
   .press-face.dash .press-square {
     outline: 4px solid var(--mr-ink);
+    box-shadow: 0 0 42px color-mix(in srgb, var(--mr-hit) 82%, transparent);
     transform: scale(0.93);
   }
   .hold-label {
     font-size: clamp(28px, 9.5vw, 44px);
     font-weight: 900;
     letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .wait-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(10px, 2dvh, 18px);
+    max-width: 100%;
+    max-height: 100%;
+    padding:
+      max(8px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+    box-sizing: border-box;
+  }
+  .identity-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(84vw, 320px);
+    padding: 6px 14px 6px 8px;
+    border: 2px solid color-mix(in srgb, var(--mr-player) 75%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--mr-player) 10%, var(--mr-bg));
+    box-shadow: 0 0 14px color-mix(in srgb, var(--mr-player) 32%, transparent);
+    box-sizing: border-box;
+  }
+  .identity-icon {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+  }
+  .identity-name {
+    font-size: 16px;
+    line-height: 1.2;
+    color: var(--mr-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   .wait {
@@ -987,6 +1278,32 @@
     text-align: center;
     padding: 16px 10px;
     box-sizing: border-box;
+    border: 4px solid transparent;
+  }
+  .wait.count-in {
+    animation: wait-breathe 1.2s ease-in-out infinite;
+  }
+  @keyframes wait-breathe {
+    0%, 100% {
+      transform: scale(1);
+      box-shadow: 0 0 12px color-mix(in srgb, var(--mr-wait) 35%, transparent);
+    }
+    50% {
+      transform: scale(1.025);
+      box-shadow: 0 0 28px color-mix(in srgb, var(--mr-wait) 75%, transparent);
+    }
+  }
+  .wait.outcome-clear {
+    border-color: var(--mr-hit);
+    box-shadow:
+      0 0 28px color-mix(in srgb, var(--mr-hit) 72%, transparent),
+      inset 0 0 14px color-mix(in srgb, var(--mr-hit) 25%, transparent);
+  }
+  .wait.outcome-failed {
+    border-color: var(--mr-enemy);
+    box-shadow:
+      0 0 24px color-mix(in srgb, var(--mr-enemy) 65%, transparent),
+      inset 0 0 12px color-mix(in srgb, var(--mr-enemy) 22%, transparent);
   }
   .wait p { margin: 0; }
   .wait .big {
@@ -1022,5 +1339,81 @@
     cursor: pointer;
   }
   .reconnect:disabled { opacity: 0.4; }
-  .score { margin: 0; font-size: 96px; color: var(--mr-ink); }
+  .score-card {
+    width: min(84vw, 64dvh, 320px);
+    aspect-ratio: 1;
+    max-height: 82dvh;
+    box-sizing: border-box;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border: 4px solid var(--tier-color);
+    background: color-mix(in srgb, var(--tier-color) 12%, var(--mr-bg));
+    box-shadow:
+      0 0 30px color-mix(in srgb, var(--tier-color) 55%, transparent),
+      inset 0 0 20px color-mix(in srgb, var(--tier-color) 22%, transparent);
+    animation: score-pop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @keyframes score-pop {
+    0% {
+      opacity: 0;
+      transform: scale(0.72);
+    }
+    65% {
+      opacity: 1;
+      transform: scale(1.06);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  .score-tier {
+    margin: 0;
+    font-size: clamp(22px, 6.5vw, 32px);
+    letter-spacing: 0.08em;
+    color: var(--tier-color);
+    text-shadow: 0 0 14px color-mix(in srgb, var(--tier-color) 65%, transparent);
+  }
+  .score {
+    margin: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 4px;
+    line-height: 1;
+    color: var(--mr-ink);
+  }
+  .score-num {
+    font-size: 96px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 22px color-mix(in srgb, var(--tier-color) 45%, transparent);
+  }
+  .score-unit {
+    font-size: 28px;
+    color: var(--tier-color);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .press-ripple {
+      display: none;
+    }
+    .score-card,
+    .wait.count-in {
+      animation: none;
+    }
+    .shapes button,
+    .join,
+    .press-face,
+    .press-square {
+      transition: none;
+    }
+    .shapes button.selected,
+    .join:not(:disabled):active {
+      transform: none;
+    }
+  }
 </style>
