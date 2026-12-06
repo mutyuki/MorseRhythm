@@ -143,7 +143,7 @@ describe("テスト入力と採点Policyの対応", () => {
     const body = renderPanel({ ok: true, score: extra }, "extra");
 
     expect(extra.extra).toBe(1);
-    expect(extra.score).toBe(75);
+    expect(extra.score).toBe(91);
     expect(body).toContain("extra 1");
   });
 

@@ -20,6 +20,9 @@ function isValidTiming(bpm: number, windows: ScoringWindows): boolean {
   );
 }
 
+/** 余分な入力1回あたりの減点係数（連打を抑えつつ1回の誤タップで致命傷にしない）。 */
+const EXTRA_PENALTY_WEIGHT = 0.35;
+
 function scoreOf(
   judgments: readonly JudgedNote[],
   extra: number,
@@ -27,7 +30,9 @@ function scoreOf(
 ): number {
   const perfect = judgments.filter((note) => note.verdict === "perfect").length;
   const close = judgments.filter((note) => note.verdict === "close").length;
-  const raw = Math.round(((perfect + close * 0.5 - extra) / noteCount) * 100);
+  const raw = Math.round(
+    ((perfect + close * 0.5 - extra * EXTRA_PENALTY_WEIGHT) / noteCount) * 100
+  );
   return Math.max(0, Math.min(100, raw));
 }
 
@@ -48,6 +53,7 @@ export function scorePerformance(input: ScoringInput): ScoringResult {
   const offsetMs = timing.offsetMs ?? 0;
   const expected: TimedNote[] = pattern.notes.map((note) => ({
     durationMs: unitsToMs(note.durationUnits, timing.bpm),
+    mark: note.mark,
     startMs: unitsToMs(note.startUnits, timing.bpm),
   }));
   const actual: TimedNote[] = played.map((note) => ({
