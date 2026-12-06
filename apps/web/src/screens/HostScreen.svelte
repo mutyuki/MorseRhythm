@@ -10,14 +10,15 @@
   import { connectRealClient } from "../bootstrap/real-client.js";
   import AvailabilityAction from "../ui/AvailabilityAction.svelte";
   import EnemyShape from "../ui/EnemyShape.svelte";
-  import JudgeOutline from "../ui/JudgeOutline.svelte";
   import MorseSymbolStrip from "../ui/MorseSymbolStrip.svelte";
   import ResultFrame from "../ui/ResultFrame.svelte";
   import SeatGrid from "../ui/SeatGrid.svelte";
   import Stage from "../ui/Stage.svelte";
-  import { ENEMY_RETURN_MS, ENEMY_START_X, ENEMY_Y, exampleEnemyX, returningEnemyX } from "../ui/enemy-motion.js";
-  import { exampleRadius } from "../ui/metrics.js";
-  import { damageText, resultLabel, timedSceneOf, startReasonText } from "./host-view.js";
+  import { ENEMY_RETURN_BEATS, LASER_BEATS, ENEMY_START_X, ENEMY_Y, exampleEnemyX, returningEnemyX } from "../ui/enemy-motion.js";
+  import { exampleRadius, symbolScale } from "../ui/metrics.js";
+  import { JUDGE_DURATIONS } from "../ui/judge.js";
+  import { seatStatus } from "../ui/seat-states.js";
+  import { damageText, resultLabel, timedSceneOf, startReasonText, verdictSummary } from "./host-view.js";
 
   let view = $state<GameView | null>(null);
   let error = $state<string | null>(null);
@@ -28,9 +29,7 @@
   let stop: (() => void) | null = null;
   let stopEffects: (() => void) | null = null;
   let now = $state(performance.now());
-  let verdicts = $state<Record<string, "perfect" | "close" | "miss">>({});
-  let judgeId = $state(0);
-  let lastJudge = $state<{ id: number; playerId: string } | null>(null);
+  let feedback = $state<Record<string, { verdict: "perfect" | "close" | "miss"; expiresAtMs: number; roundId: string | null }>>({});
   let busy = $state(false);
   let fault = $state<string | null>(null);
   let disconnected = $state(false);
@@ -41,6 +40,7 @@
 
   let beams = $state<{playerId: string; score: number}[]>([]);
   let returnAtMs = $state<number | null>(null);
+  let returnBeatMs = $state(500);
   let returnHpAfter = $state(1000);
   let returnTimer: ReturnType<typeof setTimeout> | null = null;
   let returnedToLobby = $state(false);
@@ -48,6 +48,11 @@
 
   const scene = $derived(timedSceneOf(view, performance.timeOrigin + now + clockOffsetMs));
   const players = $derived<GameView["players"]>(view ? view.players : []);
+  const verdicts = $derived(Object.fromEntries(players.flatMap((player) => {
+    const judged = feedback[player.playerId];
+    return judged && judged.expiresAtMs > now && judged.roundId === view?.roundId && seatStatus(player) === "normal"
+      ? [[player.playerId, judged.verdict]] : [];
+  })));
   const example = $derived(view?.round?.example ?? null);
   const inputWindow = $derived(view?.round?.inputWindow ?? null);
   const unitMs = $derived(60_000 / (view?.round?.bpm ?? 120) / 4);
@@ -62,8 +67,10 @@
   const exampleStartMs = $derived(inputWindow ? inputWindow.startsAtServerMonoMs - (example?.frameUnits ?? 0) * unitMs : 0);
   const trailUnits = $derived(Math.max(0, (performance.timeOrigin + now + clockOffsetMs - exampleStartMs) / unitMs));
   const patternUnits = $derived(example?.notes.reduce((end, note) => Math.max(end, note.startUnits + note.durationUnits), 0) ?? 0);
-  const returnElapsedMs = $derived(returnAtMs === null ? ENEMY_RETURN_MS : Math.max(0, now - returnAtMs));
-  const returning = $derived(returnAtMs !== null && returnElapsedMs < ENEMY_RETURN_MS);
+  const returnDurationMs = $derived(returnBeatMs * ENEMY_RETURN_BEATS);
+  const laserDurationMs = $derived(returnBeatMs * LASER_BEATS);
+  const returnElapsedMs = $derived(returnAtMs === null ? returnDurationMs : Math.max(0, now - returnAtMs));
+  const returning = $derived(returnAtMs !== null && returnElapsedMs < returnDurationMs);
   const visibleEnemyHp = $derived(returning && hpb !== null ? hpb + (returnHpAfter - hpb) * Math.min(1, returnElapsedMs / 500) : view?.boss.hp ?? 1000);
 
   const elapsed = $derived(now);
@@ -76,8 +83,8 @@
 
   const coreRadius = $derived(
     scene === "example" && example
-      ? exampleRadius(example.notes, (performance.timeOrigin + now + clockOffsetMs - exampleStartMs) / unitMs)
-      : 26
+      ? exampleRadius(example.notes, (performance.timeOrigin + now + clockOffsetMs - exampleStartMs) / unitMs, patternUnits)
+      : symbolScale(patternUnits) / 5
   );
   const activeNotes = $derived.by(() => {
     if (!example || !inputWindow) {
@@ -131,9 +138,7 @@
   function handleEffect(event: PresentationEvent) {
     if (event.type === "note_judged") {
       const judged = event as NoteJudgedEvent;
-      judgeId += 1;
-      verdicts = { ...verdicts, [judged.playerId]: judged.verdict };
-      lastJudge = { id: judgeId, playerId: judged.playerId };
+      feedback = { ...feedback, [judged.playerId]: { verdict: judged.verdict, expiresAtMs: performance.now() + JUDGE_DURATIONS[judged.verdict], roundId: view?.roundId ?? null } };
       return;
     }
     if (event.type === "round_resolved") {
@@ -141,9 +146,11 @@
       denominator = event.result.denominator ?? event.result.scores.length;
       hpb = event.result.hpBefore;
       returnHpAfter = event.result.hpAfter;
+      returnBeatMs = 60_000 / (view?.round?.bpm ?? 120);
       returnAtMs = performance.now();
       now = returnAtMs;
       beams = event.result.scores.map((score) => ({ playerId: score.playerId, score: score.score }));
+      feedback = Object.fromEntries(event.result.scores.map((score) => [score.playerId, { verdict: verdictSummary(score.counts), expiresAtMs: now + 1200, roundId: view?.roundId ?? null }]));
       const first = event.result.scores[0];
       counts = first?.counts ?? null;
       if (returnTimer) clearTimeout(returnTimer);
@@ -154,7 +161,7 @@
         counts = null;
         hpb = null;
         returnAtMs = null;
-      }, ENEMY_RETURN_MS);
+      }, returnBeatMs * ENEMY_RETURN_BEATS);
       return;
     }
     if (event.type === "battle_won" || event.type === "battle_lost") {
@@ -190,8 +197,7 @@
         fault = started.error;
       } else {
         returnedToLobby = false;
-        verdicts = {};
-        lastJudge = null;
+        feedback = {};
         fault = null;
       }
     } finally {
@@ -200,16 +206,13 @@
   }
 
   const enemyX = $derived.by(() => {
-    if (returning) return returningEnemyX(returnElapsedMs);
+    if (returning) return returningEnemyX(returnElapsedMs, returnBeatMs);
     if (scene === "example") return exampleEnemyX(trailUnits, patternUnits, example?.frameUnits ?? 32);
     if (scene === "count_in" || scene === "entry") {
       return ENEMY_START_X;
     }
     return 1010;
   });
-  const lastVerdict = $derived(
-    lastJudge ? (verdicts[lastJudge.playerId] ?? null) : null
-  );
 </script>
 
 <Stage>
@@ -236,13 +239,12 @@
     <section class="battle">
       {#if scene !== "ended" || returning}
       <div
-        class="enemy-wrap"
-        class:example={scene === "example"}
-        class:perform={scene === "perform" || scene === "collect" || scene === "attack"}
+        class={['enemy-wrap', { example: scene === "example", perform: scene === "perform" || scene === "collect" || scene === "attack" }]}
         style={`left:${enemyX}px;top:${ENEMY_Y - 230}px`}
       >
         <EnemyShape
           {coreRadius}
+          trackRadius={symbolScale(patternUnits) / 2}
           hp={visibleEnemyHp}
           maxHp={view.boss.maxHp}
           shape={enemyShape}
@@ -251,7 +253,7 @@
       {/if}
 
       {#if example && !returning && (scene === "example" || scene === "perform" || scene === "collect")}
-        <p class="reading" class:active={scene !== "example"}>
+        <p class={['reading', { active: scene !== "example" }]}>
           {example.reading}
         </p>
         <div class="strip">
@@ -277,10 +279,15 @@
         <svg class="beam-layer" viewBox="0 0 1280 720" aria-hidden="true">
           {#each beams as beam, index (beam.playerId)}
             {@const playerIndex = players.findIndex((player) => player.playerId === beam.playerId)}
+            {@const player = players[playerIndex]}
             {@const sourceX = 82 + (playerIndex % 4) * 300}
             {@const sourceY = 595 + Math.floor(playerIndex / 4) * 70}
-            {#if playerIndex >= 0 && returnElapsedMs >= index * 80 && returnElapsedMs < index * 80 + 160}
-              <line x1={sourceX} y1={sourceY} x2={beam.score > 0 ? enemyX : sourceX + (enemyX - sourceX) * 0.4} y2={beam.score > 0 ? ENEMY_Y : sourceY + (ENEMY_Y - sourceY) * 0.4} stroke-width={1 + beam.score / 100 * 7} />
+            {@const beamElapsed = returnElapsedMs - index * returnBeatMs / 12}
+            {#if player && seatStatus(player) === "normal" && beamElapsed >= 0 && returnElapsedMs < laserDurationMs}
+              <g opacity={Math.min(1, (laserDurationMs - returnElapsedMs) / (returnBeatMs / 2))}>
+                <line class="beam-glow" x1={sourceX} y1={sourceY} x2={enemyX} y2={ENEMY_Y} stroke-width={18 + beam.score / 100 * 18} />
+                <line x1={sourceX} y1={sourceY} x2={enemyX} y2={ENEMY_Y} stroke-width={6 + beam.score / 100 * 18} />
+              </g>
             {/if}
           {/each}
         </svg>
@@ -289,11 +296,6 @@
       {#if scene !== "ended" || returning}
       <div class="seats bottom">
         <SeatGrid {players} {verdicts} />
-        {#if lastJudge}
-          <div class="judge" style={`left:${players.findIndex((player) => player.playerId === lastJudge?.playerId) % 4 * 300 + 30}px`}>
-            <JudgeOutline eventId={lastJudge.id} verdict={lastVerdict} />
-          </div>
-        {/if}
       </div>
       {/if}
 
@@ -372,8 +374,8 @@
   .summary[data-verdict="good"] { color: var(--mr-judge-perfect); }
   .summary[data-verdict="bad"] { color: var(--mr-judge-miss); }
   .beam-layer { position: absolute; inset: 0; width: 1280px; height: 720px; z-index: 3; pointer-events: none; }
-  .beam-layer line { stroke: var(--mr-ink); }
-  .judge { position: absolute; bottom: 40px; width: 60px; height: 60px; }
+  .beam-layer line { stroke: var(--mr-ink); stroke-linecap: round; }
+  .beam-layer .beam-glow { stroke: var(--mr-hit); opacity: 0.3; }
   .restart {
     z-index: 20;
     position: absolute;

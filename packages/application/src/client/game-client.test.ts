@@ -314,12 +314,23 @@ describe("UI用の公開契約", () => {
   });
 
   it("入力が増えた提出だけnote_judgedを1件配信する", async () => {
-    const { engine, host } = setup();
+    let now = 0;
+    const { engine, host } = setup({ now: () => now });
     await host.actions.createRoom();
     const player = await joined(engine, "あおい");
     await player.actions.ready();
     await host.actions.enableHostAudio();
     await host.actions.startBattle();
+    const inputStart =
+      player.getSnapshot().round?.inputWindow.startsAtServerMonoMs;
+    if (inputStart === undefined) {
+      throw new Error("inputWindow");
+    }
+    now = inputStart;
+    engine.advance(now);
+    engine.advance(now);
+    expect(player.getSnapshot().phase).toBe("perform");
+    const { roundId } = player.getSnapshot();
     const events: string[] = [];
     player.subscribeEffects((event) => {
       if (event.type === "note_judged") {
@@ -335,8 +346,9 @@ describe("UI用の公開契約", () => {
       durationMs: note.durationUnits * unit,
       startMs: note.startUnits * unit,
     }));
-    await player.actions.submitAttempt(first);
-    await player.actions.submitAttempt(first);
+    expect((await player.actions.submitAttempt(first)).ok).toBe(true);
+    expect((await player.actions.submitAttempt(first)).ok).toBe(true);
+    expect(player.getSnapshot().roundId).toBe(roundId);
     expect(events).toHaveLength(1);
   });
 });

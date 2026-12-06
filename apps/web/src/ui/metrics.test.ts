@@ -44,11 +44,14 @@ describe("図形の寸法", () => {
       { startUnits: 6, durationUnits: 1 },
     ];
     for (const elapsed of [0, 0.99, 2, 3, 4.99, 6, 6.99]) {
-      expect(exampleRadius(notes, elapsed)).toBe(65);
+      expect(exampleRadius(notes, elapsed, 32)).toBe(symbolScale(32) / 2);
     }
     for (const elapsed of [-1, 1, 1.99, 5, 5.99, 7, 32]) {
-      expect(exampleRadius(notes, elapsed)).toBe(26);
+      expect(exampleRadius(notes, elapsed, 32)).toBe(symbolScale(32) / 5);
     }
-    expect(exampleRadius([], 0)).toBe(26);
+    expect(exampleRadius([], 0, 32)).toBe(symbolScale(32) / 5);
+    for (const units of [10, 32, 47, 60]) {
+      expect(exampleRadius(notes, 0, units) * 2).toBe(symbolScale(units));
+    }
   });
 });
