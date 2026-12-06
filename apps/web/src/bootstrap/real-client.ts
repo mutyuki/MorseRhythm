@@ -64,6 +64,43 @@ export interface RealClientBundle {
   readonly view: () => GameView;
 }
 
+function sfxForDamage(damage: number): "big_hit" | "hit" | "miss_hit" {
+  if (damage >= 85) {
+    return "big_hit";
+  }
+  if (damage >= 20) {
+    return "hit";
+  }
+  return "miss_hit";
+}
+
+function playHostEffectSfx(
+  playSfx: (
+    kind: "hit" | "big_hit" | "miss_hit" | "victory" | "defeat"
+  ) => void,
+  type: string | undefined,
+  event: unknown
+): boolean {
+  if (type === "round_resolved") {
+    const resolvedDamage = (
+      event as { readonly result?: { readonly damage?: number } }
+    ).result?.damage;
+    if (typeof resolvedDamage === "number") {
+      playSfx(sfxForDamage(resolvedDamage));
+    }
+    return true;
+  }
+  if (type === "battle_won") {
+    playSfx("victory");
+    return true;
+  }
+  if (type === "battle_lost") {
+    playSfx("defeat");
+    return true;
+  }
+  return false;
+}
+
 /** 実WebSocketのGameClientを仮UIのコントローラー形へ包む。 */
 export function createRealClient(
   role: "host" | "participant",
@@ -287,6 +324,9 @@ export function createRealClient(
       for (const listener of [...listeners]) {
         listener();
       }
+      return;
+    }
+    if (role === "host" && playHostEffectSfx(audio.playSfx, type, event)) {
       return;
     }
     if (type !== "schedule_committed") {

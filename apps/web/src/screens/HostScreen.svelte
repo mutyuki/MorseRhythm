@@ -57,6 +57,51 @@
   let returnTimer: ReturnType<typeof setTimeout> | null = null;
   let returnedToLobby = $state(false);
   let clockOffsetMs = $state(0);
+  let hitImpact = $state(false);
+  let hitTimer: ReturnType<typeof setTimeout> | null = null;
+  let perfectStreak = $state(0);
+  let callout = $state<string | null>(null);
+  let calloutTimer: ReturnType<typeof setTimeout> | null = null;
+  let wakeLock: WakeLockSentinel | null = null;
+  let mounted = true;
+
+  async function acquireWakeLock() {
+    if (
+      !mounted ||
+      typeof navigator === "undefined" ||
+      !("wakeLock" in navigator) ||
+      typeof document === "undefined" ||
+      document.visibilityState !== "visible"
+    ) {
+      return;
+    }
+    if (wakeLock && !wakeLock.released) {
+      return;
+    }
+    try {
+      const sentinel = await navigator.wakeLock.request("screen");
+      if (!mounted) {
+        void sentinel.release().catch(() => undefined);
+        return;
+      }
+      wakeLock = sentinel;
+      sentinel.addEventListener("release", () => {
+        if (wakeLock === sentinel) {
+          wakeLock = null;
+        }
+      });
+    } catch {
+      // Wake Lock未対応・権限拒否時はそのまま進行する
+    }
+  }
+
+  function releaseWakeLock() {
+    const current = wakeLock;
+    wakeLock = null;
+    if (current && !current.released) {
+      void current.release().catch(() => undefined);
+    }
+  }
 
   const serverNowMs = $derived(performance.timeOrigin + now + clockOffsetMs);
   const scene = $derived(timedSceneOf(view, serverNowMs));
@@ -91,6 +136,11 @@
   const beatIndex = $derived(beatIndexOf(view, serverNowMs));
   const countInDigit = $derived(returning ? null : countInDigitOf(view, serverNowMs));
   const roundLabel = $derived(roundCounterText(view?.round?.completedRounds, view?.round?.maxRounds));
+  const playheadUnits = $derived(
+    scene === "perform" && inputWindow && !returning
+      ? Math.max(0, (serverNowMs - inputWindow.startsAtServerMonoMs) / unitMs)
+      : null
+  );
 
   const elapsed = $derived(now);
 
@@ -99,12 +149,22 @@
       clearTimeout(returnTimer);
       returnTimer = null;
     }
+    if (hitTimer) {
+      clearTimeout(hitTimer);
+      hitTimer = null;
+    }
+    if (calloutTimer) {
+      clearTimeout(calloutTimer);
+      calloutTimer = null;
+    }
     beams = [];
     damage = null;
     denominator = null;
     counts = null;
     hpb = null;
     returnAtMs = null;
+    hitImpact = false;
+    callout = null;
   }
 
   function notesStarted(notes: readonly { startUnits: number }[], fromMs: number) {
@@ -127,8 +187,16 @@
   });
 
   onMount(() => {
+    mounted = true;
     let disposed = false;
     let serverClock: (() => number) | null = null;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void acquireWakeLock();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    void acquireWakeLock();
     const timer = setInterval(() => {
       now = performance.now();
       clockOffsetMs = serverClock?.() ?? 0;
@@ -150,10 +218,15 @@
           const next = connected.view();
           if (next.battleId !== view?.battleId) {
             clearRoundDisplay();
+            perfectStreak = 0;
             feedback = {};
             if (next.battleId !== null) {
               disconnected = false;
             }
+          }
+          if (next.phase === "lobby") {
+            returnedToLobby = false;
+            perfectStreak = 0;
           }
           view = next;
         });
@@ -166,9 +239,14 @@
       }
     })();
     return () => {
+      mounted = false;
       disposed = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      releaseWakeLock();
       clearInterval(timer);
       if (returnTimer) clearTimeout(returnTimer);
+      if (hitTimer) clearTimeout(hitTimer);
+      if (calloutTimer) clearTimeout(calloutTimer);
       stop?.();
       stopEffects?.();
       controller?.dispose();
@@ -192,6 +270,41 @@
       beams = event.result.scores.map((score) => ({ playerId: score.playerId, score: score.score }));
       feedback = Object.fromEntries(event.result.scores.map((score) => [score.playerId, { verdict: verdictSummary(score.counts), expiresAtMs: now + 1200, roundId: view?.roundId ?? null }]));
       counts = aggregateCounts(event.result.scores);
+      if (event.result.damage > 0) {
+        if (hitTimer) clearTimeout(hitTimer);
+        hitImpact = true;
+        hitTimer = setTimeout(() => {
+          hitImpact = false;
+          hitTimer = null;
+        }, 320);
+      }
+      const allPerfect =
+        event.result.scores.length > 0 &&
+        event.result.scores.every(
+          (score) =>
+            score.counts.miss + score.counts.extra + score.counts.close === 0 &&
+            score.counts.perfect > 0
+        );
+      perfectStreak = allPerfect ? perfectStreak + 1 : 0;
+      let nextCallout: string | null = null;
+      if (allPerfect && perfectStreak >= 2) {
+        nextCallout = `${perfectStreak}連続パーフェクト！`;
+      } else if (allPerfect) {
+        nextCallout = "全員パーフェクト！";
+      } else if (event.result.damage >= 80) {
+        nextCallout = "大ダメージ！";
+      }
+      if (calloutTimer) {
+        clearTimeout(calloutTimer);
+        calloutTimer = null;
+      }
+      callout = nextCallout;
+      if (nextCallout) {
+        calloutTimer = setTimeout(() => {
+          callout = null;
+          calloutTimer = null;
+        }, returnBeatMs * ENEMY_RETURN_BEATS);
+      }
       if (returnTimer) clearTimeout(returnTimer);
       returnTimer = setTimeout(() => {
         clearRoundDisplay();
@@ -214,6 +327,7 @@
     if (!controller || busy || view?.connection === "offline") {
       return;
     }
+    void acquireWakeLock();
     busy = true;
     try {
       if (view?.availability.enableHostAudio) {
@@ -232,6 +346,7 @@
       } else {
         returnedToLobby = false;
         disconnected = false;
+        perfectStreak = 0;
         feedback = {};
         fault = null;
         clearRoundDisplay();
@@ -320,7 +435,7 @@
       </header>
 
       <div
-        class={['enemy-wrap', { example: scene === "example", perform: scene === "perform" || scene === "collect" || scene === "attack" }]}
+        class={['enemy-wrap', { example: scene === "example", hit: hitImpact, perform: scene === "perform" || scene === "collect" || scene === "attack" }]}
         style={`left:${enemyX}px;top:${ENEMY_Y - 230}px`}
       >
         <EnemyShape
@@ -347,6 +462,7 @@
           <MorseSymbolStrip
             karaokeIndex={scene === "perform" || scene === "collect" ? activeNotes : -1}
             notes={example.notes}
+            {playheadUnits}
             revealUnits={scene === "example" ? trailUnits : null}
             units={patternUnits}
           />
@@ -360,6 +476,11 @@
         <p class="summary" data-verdict={verdictSummary(counts) === "miss" ? "bad" : "good"}>
           {summaryText(counts)}
         </p>
+      {/if}
+      {#if callout}
+        {#key callout}
+          <p class="callout" role="status">{callout}</p>
+        {/key}
       {/if}
 
       {#if returning}
@@ -381,8 +502,9 @@
       {/if}
 
       {#if scene !== "ended" || returning}
+      <p class="morse-legend" aria-hidden="true">● トン（短） ━━ ツー（長）</p>
       <div class="seats bottom">
-        <SeatGrid {players} {verdicts} />
+        <SeatGrid {players} showScore={true} {verdicts} />
       </div>
       {/if}
 
@@ -404,6 +526,7 @@
           onaction={() => {
             returnedToLobby = true;
             disconnected = false;
+            perfectStreak = 0;
             clearRoundDisplay();
           }}
           pending={busy}
@@ -598,6 +721,18 @@
     transform: translateX(-50%);
     z-index: 2;
   }
+  .enemy-wrap.hit {
+    filter: brightness(2);
+    animation: enemy-hit-shake 320ms ease-out;
+  }
+  @keyframes enemy-hit-shake {
+    0% { transform: translateX(-50%) translate(0, 0); }
+    20% { transform: translateX(-50%) translate(-14px, -6px); }
+    40% { transform: translateX(-50%) translate(14px, 5px); }
+    60% { transform: translateX(-50%) translate(-9px, 4px); }
+    80% { transform: translateX(-50%) translate(6px, -3px); }
+    100% { transform: translateX(-50%) translate(0, 0); }
+  }
   .reading {
     position: absolute;
     left: 50px;
@@ -639,6 +774,50 @@
   }
   .summary[data-verdict="good"] { color: var(--mr-judge-perfect); }
   .summary[data-verdict="bad"] { color: var(--mr-judge-miss); }
+  .callout {
+    position: absolute;
+    left: 50px;
+    top: 180px;
+    margin: 0;
+    z-index: 7;
+    padding: 6px 18px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.78);
+    border: 2px solid var(--mr-hit);
+    font-size: 26px;
+    line-height: 1.2;
+    color: var(--mr-hit);
+    text-shadow: 0 0 14px rgba(255, 240, 30, 0.55);
+    pointer-events: none;
+    animation: callout-pop 280ms ease-out;
+  }
+  @keyframes callout-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.84) translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+  .morse-legend {
+    position: absolute;
+    right: 40px;
+    top: 512px;
+    margin: 0;
+    z-index: 4;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 16px;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.8);
+    pointer-events: none;
+    white-space: nowrap;
+  }
   .beam-layer { position: absolute; inset: 0; width: 1280px; height: 720px; z-index: 3; pointer-events: none; }
   .beam-layer line { stroke: var(--mr-ink); stroke-linecap: round; }
   .beam-layer .beam-glow { stroke: var(--mr-hit); opacity: 0.3; }

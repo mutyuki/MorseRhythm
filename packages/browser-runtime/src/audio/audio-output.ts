@@ -21,10 +21,166 @@ export interface CreateAudioOutputOptions {
   readonly soundMap?: SoundMap;
 }
 
+export type SfxKind = "hit" | "big_hit" | "miss_hit" | "victory" | "defeat";
+
 export interface AudioOutput extends AudioOutputPort {
   readonly activeNodeCount: () => number;
   readonly audioTimeSeconds: () => number;
+  readonly playSfx?: (kind: SfxKind) => void;
   readonly scheduledCount: () => number;
+}
+
+interface SfxToneSpec {
+  readonly delaySeconds?: number;
+  readonly durationSeconds: number;
+  readonly endFrequency?: number;
+  readonly frequency: number;
+  readonly gain: number;
+  readonly type: "sine" | "triangle";
+}
+
+const SFX_PRESETS: Readonly<Record<SfxKind, readonly SfxToneSpec[]>> = {
+  big_hit: [
+    {
+      durationSeconds: 0.16,
+      endFrequency: 48,
+      frequency: 180,
+      gain: 0.38,
+      type: "triangle",
+    },
+    {
+      delaySeconds: 0.015,
+      durationSeconds: 0.22,
+      frequency: 523,
+      gain: 0.16,
+      type: "triangle",
+    },
+    {
+      delaySeconds: 0.035,
+      durationSeconds: 0.22,
+      frequency: 659,
+      gain: 0.16,
+      type: "triangle",
+    },
+    {
+      delaySeconds: 0.055,
+      durationSeconds: 0.22,
+      frequency: 784,
+      gain: 0.16,
+      type: "triangle",
+    },
+  ],
+  defeat: [
+    {
+      delaySeconds: 0,
+      durationSeconds: 0.22,
+      frequency: 330,
+      gain: 0.24,
+      type: "sine",
+    },
+    {
+      delaySeconds: 0.18,
+      durationSeconds: 0.22,
+      frequency: 311,
+      gain: 0.24,
+      type: "sine",
+    },
+    {
+      delaySeconds: 0.36,
+      durationSeconds: 0.38,
+      frequency: 294,
+      gain: 0.24,
+      type: "sine",
+    },
+  ],
+  hit: [
+    {
+      durationSeconds: 0.16,
+      endFrequency: 48,
+      frequency: 180,
+      gain: 0.35,
+      type: "triangle",
+    },
+    {
+      durationSeconds: 0.11,
+      endFrequency: 440,
+      frequency: 880,
+      gain: 0.22,
+      type: "sine",
+    },
+  ],
+  miss_hit: [
+    {
+      durationSeconds: 0.1,
+      endFrequency: 70,
+      frequency: 110,
+      gain: 0.22,
+      type: "sine",
+    },
+  ],
+  victory: [
+    {
+      delaySeconds: 0,
+      durationSeconds: 0.18,
+      frequency: 523,
+      gain: 0.28,
+      type: "triangle",
+    },
+    {
+      delaySeconds: 0.11,
+      durationSeconds: 0.18,
+      frequency: 659,
+      gain: 0.28,
+      type: "triangle",
+    },
+    {
+      delaySeconds: 0.22,
+      durationSeconds: 0.18,
+      frequency: 784,
+      gain: 0.28,
+      type: "triangle",
+    },
+    {
+      delaySeconds: 0.33,
+      durationSeconds: 0.36,
+      frequency: 1047,
+      gain: 0.28,
+      type: "triangle",
+    },
+  ],
+};
+
+function scheduleSfxTone(
+  context: AudioContextLike,
+  baseTime: number,
+  spec: SfxToneSpec
+): void {
+  const startAt = baseTime + (spec.delaySeconds ?? 0);
+  const endAt = Math.max(startAt + 0.01, startAt + spec.durationSeconds);
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = spec.type;
+  oscillator.frequency.setValueAtTime(spec.frequency, startAt);
+  if (spec.endFrequency !== undefined) {
+    oscillator.frequency.exponentialRampToValueAtTime(spec.endFrequency, endAt);
+  }
+  const peakGain = Math.max(0.0001, spec.gain);
+  const attackEnd = Math.min(endAt, startAt + 0.005);
+  gain.gain.setValueAtTime(0.0001, startAt);
+  gain.gain.exponentialRampToValueAtTime(peakGain, attackEnd);
+  gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+  oscillator.connect(gain);
+  gain.connect(context.destination);
+  oscillator.onended = () => {
+    try {
+      oscillator.disconnect();
+      gain.disconnect();
+    } catch {
+      // 既に切断済みのノードは無視する。
+    }
+  };
+  oscillator.start(startAt);
+  oscillator.stop(endAt);
 }
 
 function defaultContextFactory(): AudioContextLike {
@@ -44,7 +200,7 @@ function defaultContextFactory(): AudioContextLike {
  */
 export function createAudioOutput(
   options: CreateAudioOutputOptions = {}
-): AudioOutput {
+): AudioOutput & { readonly playSfx: (kind: SfxKind) => void } {
   const createContext = options.contextFactory ?? defaultContextFactory;
   const soundMap = options.soundMap ?? DEFAULT_SOUND_MAP;
   let context: AudioContextLike | null = null;
@@ -86,6 +242,20 @@ export function createAudioOutput(
       context = null;
       scheduled = 0;
       void closing?.close().catch(() => undefined);
+    },
+    playSfx: (kind: SfxKind) => {
+      const active = context;
+      if (active?.state !== "running") {
+        return;
+      }
+      try {
+        const now = Math.max(0, active.currentTime);
+        for (const tone of SFX_PRESETS[kind]) {
+          scheduleSfxTone(active, now, tone);
+        }
+      } catch {
+        // SFX失敗で進行を止めない。
+      }
     },
     prepare: async () => {
       let active: AudioContextLike;
