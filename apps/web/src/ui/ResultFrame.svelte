@@ -60,7 +60,15 @@
     from { opacity: 1; transform: rotate(var(--angle)) translateY(0); }
     to { opacity: 0; transform: rotate(var(--angle)) translateY(260px); }
   }
-  .scores { display: flex; gap: 32px; align-items: flex-end; }
+  .scores {
+    position: absolute;
+    top: 360px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 32px;
+    align-items: flex-end;
+  }
   .score { display: grid; place-items: center; gap: 4px; }
   .value { margin: 0; font-size: 64px; }
   .label { margin: 0; font-size: 16px; }

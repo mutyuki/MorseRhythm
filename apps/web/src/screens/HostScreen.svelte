@@ -346,7 +346,7 @@
   .restart {
     position: absolute;
     left: 50%;
-    top: 470px;
+    bottom: 24px;
     transform: translateX(-50%);
   }
   .fault {
