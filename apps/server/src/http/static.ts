@@ -28,13 +28,13 @@ export function staticRootExists(webDistPath: string): boolean {
   return existsSync(join(webDistPath, "index.html"));
 }
 
-/** SPAフォールバックの対象か。拡張子なしGETでAcceptがHTMLのときだけ許可する。 */
+/** SPAフォールバックの対象か。拡張子なしGET/HEADでAcceptがHTMLのときだけ許可する。 */
 export function isSpaFallbackPath(
   path: string,
   method: string,
   accept: string
 ): boolean {
-  if (method !== "GET") {
+  if (method !== "GET" && method !== "HEAD") {
     return false;
   }
   if (path.includes("..") || path.includes("%2e%2e")) {
@@ -52,6 +52,7 @@ export function createSpaFallback(webDistPath: string) {
   if (!existsSync(indexPath)) {
     return null;
   }
+  const indexHtml = readFileSync(indexPath, "utf8");
   return async (
     c: {
       req: {
@@ -69,6 +70,6 @@ export function createSpaFallback(webDistPath: string) {
       await next();
       return;
     }
-    return c.html(readFileSync(indexPath, "utf8"));
+    return c.html(indexHtml);
   };
 }
