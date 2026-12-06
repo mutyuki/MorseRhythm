@@ -472,7 +472,7 @@ describe("ホスト切断猶予とリーク対策・submit_attempt ACK", () => {
     );
   });
 
-  it("collectWindow のティック揺らぎ猶予（850ms）内なら collect 中の提出を LATE_ATTEMPT にしない", () => {
+  it("collectWindow のティック揺らぎ猶予（500ms）内なら collect 中の提出を LATE_ATTEMPT にしない", () => {
     const nowRef = { value: 1000 };
     const { created, p1 } = setupActiveBattle({ nowRef });
     advanceToPerform(created.room, nowRef);
@@ -485,8 +485,8 @@ describe("ホスト切断猶予とリーク対策・submit_attempt ACK", () => {
     created.room.engine.advance(nowRef.value);
     expect(created.room.engine.getStateSummary().phase).toBe("collect");
 
-    // 800ms をわずかに超えた 820ms（25ms ティックの揺らぎ内）でも受理される
-    nowRef.value = performEndsAt + 820;
+    // 450ms をわずかに超えた 470ms（25ms ティックの揺らぎ内）でも受理される
+    nowRef.value = performEndsAt + 470;
     p1.ws.sent.length = 0;
     p1.handlers.onMessage?.(
       clientMsg({

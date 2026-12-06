@@ -1,4 +1,4 @@
-import type { PlayerId, RoundId } from "@morse/domain";
+import type { Fraction, PlayerId, RoundId } from "@morse/domain";
 
 /** ネットワーク終了・運営中断の理由。勝敗は resolve の結果から決まる。 */
 export type BattleEndCommandReason =
@@ -17,6 +17,7 @@ export type BattleCommand =
       readonly type: "submit_attempt";
     }
   | {
+      readonly damageOverride?: Fraction;
       readonly revision: number;
       readonly roundId: RoundId;
       readonly scores: readonly number[];

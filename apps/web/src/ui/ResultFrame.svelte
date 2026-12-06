@@ -6,6 +6,14 @@
 
   type Outcome = "CLEAR" | "FAILED" | "ENDED" | "DISCONNECTED";
   type PodiumRank = 1 | 2 | 3;
+  type BattleRank = "S" | "A" | "B" | "C";
+  type BattleSummary = {
+    readonly completedRounds: number;
+    readonly maxComboStreak: number;
+    readonly maxRounds: number;
+    readonly rank: BattleRank;
+    readonly teamPerfectRate: number;
+  };
 
   const OUTCOME_SUBTITLES: Record<Outcome, string> = {
     CLEAR: "ボス撃破！",
@@ -36,11 +44,15 @@
     totalScore,
     players = [],
     stepMs,
+    maxRounds,
+    battleSummary,
   }: {
     outcome: Outcome;
     totalScore: number;
     players?: readonly (SeatPlayer & { readonly totalScore: number })[];
-    stepMs?: number;
+    stepMs?: number | undefined;
+    maxRounds?: number | undefined;
+    battleSummary?: BattleSummary | undefined;
   } = $props();
 
   let animatedStepMs = $state(0);
@@ -72,7 +84,18 @@
   const showDangerPulse = $derived(outcome !== "CLEAR" && activeStepMs >= 0);
   const showTitle = $derived(activeStepMs >= RESULT_TIMINGS.clearMs);
   const showScore = $derived(activeStepMs >= RESULT_TIMINGS.scoreMs);
-  const subtitle = $derived(OUTCOME_SUBTITLES[outcome]);
+  const subtitle = $derived.by(() => {
+    if (outcome === "CLEAR" && battleSummary) {
+      return `${battleSummary.completedRounds}問でボス撃破！`;
+    }
+    if (outcome === "FAILED") {
+      const rounds = battleSummary?.maxRounds ?? maxRounds;
+      if (rounds !== undefined) {
+        return `${rounds}問終了・あと少し！`;
+      }
+    }
+    return OUTCOME_SUBTITLES[outcome];
+  });
 
   const rankedEntries = $derived.by(() => {
     const sorted = [...players].sort((a, b) => b.totalScore - a.totalScore);
@@ -141,6 +164,19 @@
               </div>
             </div>
           {/each}
+        </div>
+      {/if}
+      {#if battleSummary}
+        <div class="summary-bar" aria-label="バトル戦績">
+          <span class="summary-pill summary-rank" data-rank={battleSummary.rank}>
+            ランク {battleSummary.rank}
+          </span>
+          <span class="summary-pill">
+            最大 {battleSummary.maxComboStreak} コンボ
+          </span>
+          <span class="summary-pill">
+            ぴったり率 {battleSummary.teamPerfectRate}%
+          </span>
         </div>
       {/if}
       <p class="total">
@@ -308,7 +344,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 22px;
+    gap: 16px;
     animation: reveal-up 320ms ease-out both;
   }
   .scores {
@@ -409,6 +445,47 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+  .summary-pill {
+    padding: 8px 22px;
+    border: 2px solid color-mix(in srgb, var(--mr-line) 46%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--mr-ink) 7%, transparent);
+    font-size: 24px;
+    line-height: 1.15;
+    letter-spacing: 0.05em;
+    font-variant-numeric: tabular-nums;
+    color: var(--mr-ink);
+    white-space: nowrap;
+  }
+  .summary-rank[data-rank="S"] {
+    border-color: var(--mr-hit);
+    background: color-mix(in srgb, var(--mr-hit) 16%, transparent);
+    color: var(--mr-hit);
+    box-shadow: 0 0 18px color-mix(in srgb, var(--mr-hit) 42%, transparent);
+  }
+  .summary-rank[data-rank="A"] {
+    border-color: var(--mr-player);
+    background: color-mix(in srgb, var(--mr-player) 15%, transparent);
+    color: var(--mr-player);
+    box-shadow: 0 0 16px color-mix(in srgb, var(--mr-player) 36%, transparent);
+  }
+  .summary-rank[data-rank="B"] {
+    border-color: color-mix(in srgb, var(--mr-ink) 72%, transparent);
+    background: color-mix(in srgb, var(--mr-ink) 12%, transparent);
+    color: var(--mr-ink);
+  }
+  .summary-rank[data-rank="C"] {
+    border-color: color-mix(in srgb, var(--mr-enemy) 72%, transparent);
+    background: color-mix(in srgb, var(--mr-enemy) 14%, transparent);
+    color: var(--mr-ink);
   }
   .total {
     margin: 0;

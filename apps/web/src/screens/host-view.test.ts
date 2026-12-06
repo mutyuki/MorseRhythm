@@ -60,7 +60,39 @@ describe("ホスト画面の段階", () => {
     expect(resultLabel(null, false)).toBe("ENDED");
     expect(resultLabel("lost", true)).toBe("DISCONNECTED");
     expect(damageText(72, 2)).toBe("ダメージ 72（2人平均）");
+    expect(damageText(72, null)).toBe("ダメージ 72");
     expect(damageText(null, null)).toBe("");
+    expect(
+      damageText(72, 2, {
+        comboStreak: 1,
+        damageMultiplier: 1,
+        syncBonus: false,
+      })
+    ).toBe("ダメージ 72（2人平均）");
+    expect(
+      damageText(124, 2, {
+        comboStreak: 4,
+        damageMultiplier: 1.3,
+        syncBonus: true,
+      })
+    ).toBe("ダメージ 124！（4コンボ ×1.3・シンクロ！）");
+    expect(
+      damageText(130, 1, {
+        comboStreak: 4,
+        damageMultiplier: 1.3,
+        syncBonus: false,
+      })
+    ).toBe("ダメージ 130！（4コンボ ×1.3）");
+    expect(
+      damageText(115, 2, {
+        comboStreak: 1,
+        damageMultiplier: 1.15,
+        syncBonus: true,
+      })
+    ).toBe("ダメージ 115！（×1.15・シンクロ！）");
+    expect(damageText(115, 2, { syncBonus: true })).toBe(
+      "ダメージ 115！（シンクロ！）"
+    );
   });
 
   it("判定回数の要約はミス・余分・おしい・全0回で色を決める", () => {

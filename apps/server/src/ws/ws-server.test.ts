@@ -280,7 +280,7 @@ describe("実socketの部屋サーバー", () => {
     host.socket.close();
   });
 
-  it("host作成→2人参加→準備→開始→満点提出で採点100・HP100減・3端末に同じ結果が届く", async () => {
+  it("host作成→2人参加→準備→開始→満点提出で採点100・シンクロ込みHP115減・3端末に同じ結果が届く", async () => {
     const roomTicket = await issueTicket("create_room");
     const host = await connect(roomTicket.ticket as string);
     await waitFor(host, (message) => message.type === "room_snapshot");
@@ -324,8 +324,11 @@ describe("実socketの部屋サーバー", () => {
     ]);
 
     const result = resolvedA.result as Record<string, unknown>;
-    expect(result.damage).toBe(100);
-    expect(result.hpAfter).toBe(900);
+    expect(result.damage).toBe(115);
+    expect(result.hpAfter).toBe(885);
+    expect(result.comboStreak).toBe(1);
+    expect(result.damageMultiplier).toBe(1.15);
+    expect(result.syncBonus).toBe(true);
     expect(result.scores).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ score: 100 }),
@@ -500,7 +503,7 @@ describe("実socketの部屋サーバー", () => {
       (message) => message.type === "round_resolved"
     );
     const result = resolved.result as Record<string, unknown>;
-    expect(result.damage).toBe(50);
+    expect(result.damage).toBe(57.5);
     expect(result.scores).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ score: 0 }),
@@ -838,7 +841,7 @@ describe("実socketの部屋サーバー", () => {
         host,
         (message) => message.type === "round_resolved"
       );
-      expect((resolved.result as Record<string, unknown>).hpAfter).toBe(900);
+      expect((resolved.result as Record<string, unknown>).hpAfter).toBe(890);
 
       host.socket.close();
       participant.socket.close();

@@ -162,7 +162,7 @@ describe("実通信GameClient", () => {
     });
     const result = await participant.controller.submitReal(0, played);
     expect(result.ok).toBe(true);
-    await waitFor(() => host.view().boss.hp === 900);
+    await waitFor(() => host.view().boss.hp === 890);
     expect(judged.length).toBeGreaterThan(0);
 
     expect(host.view().roomCode).toBe(participant.view().roomCode);

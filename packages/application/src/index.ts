@@ -25,6 +25,8 @@ export type {
   BattleEndReason,
   BattleLostEvent,
   BattlePhase,
+  BattleRank,
+  BattleSummaryView,
   BattleWonEvent,
   BossView,
   ClockQuality,

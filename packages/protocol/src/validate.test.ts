@@ -329,6 +329,41 @@ describe("プロトコルメッセージの検証", () => {
     const second = validateMessage(FIXTURES.create_room);
     expect(first.ok && second.ok).toBe(true);
   });
+
+  it("round_resolved の任意コンボ・シンクロ項目を保持し不正型を拒否する", () => {
+    const withBonus = {
+      ...FIXTURES.round_resolved,
+      result: {
+        ...FIXTURES.round_resolved.result,
+        comboStreak: 3,
+        damageMultiplier: 1.38,
+        syncBonus: true,
+      },
+    };
+    const valid = validateMessage(withBonus);
+    expect(valid.ok).toBe(true);
+    if (valid.ok && valid.value.type === "round_resolved") {
+      expect(valid.value.result).toEqual(withBonus.result);
+    }
+
+    const badCombo = validateMessage({
+      ...FIXTURES.round_resolved,
+      result: {
+        ...FIXTURES.round_resolved.result,
+        comboStreak: -1,
+      },
+    });
+    expect(badCombo.ok).toBe(false);
+
+    const badSync = validateMessage({
+      ...FIXTURES.round_resolved,
+      result: {
+        ...FIXTURES.round_resolved.result,
+        syncBonus: "yes",
+      },
+    });
+    expect(badSync.ok).toBe(false);
+  });
 });
 
 describe("displayNameの正規化と検証", () => {

@@ -107,6 +107,23 @@ function readFinite(
   return raw;
 }
 
+function readOptionalBoolean(
+  value: Record<string, unknown>,
+  key: string,
+  path: string,
+  errors: ProtocolError[]
+): boolean | null | undefined {
+  const raw = value[key];
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (typeof raw !== "boolean") {
+    errors.push({ code: "INVALID_MESSAGE", path: `${path}${key}` });
+    return null;
+  }
+  return raw;
+}
+
 function readInteger(
   value: Record<string, unknown>,
   key: string,
@@ -657,15 +674,40 @@ function validateBody(
         errors.push({ code: "INVALID_MESSAGE", path: "result.scores" });
       }
       const scores = readResolvedScores(result.scores, errors);
+      const comboStreak =
+        result.comboStreak === undefined
+          ? undefined
+          : readInteger(result, "comboStreak", errors);
+      const damageMultiplier =
+        result.damageMultiplier === undefined
+          ? undefined
+          : readFinite(result, "damageMultiplier", "result.", errors);
+      const syncBonus = readOptionalBoolean(
+        result,
+        "syncBonus",
+        "result.",
+        errors
+      );
       return scope &&
         damage !== null &&
         hpAfter !== null &&
         resultId &&
-        Array.isArray(result.scores)
+        Array.isArray(result.scores) &&
+        comboStreak !== null &&
+        damageMultiplier !== null &&
+        syncBonus !== null
         ? {
             ...baseOf(type, envelope),
             ...scope,
-            result: { damage, hpAfter, resultId, scores },
+            result: {
+              ...(comboStreak === undefined ? {} : { comboStreak }),
+              damage,
+              ...(damageMultiplier === undefined ? {} : { damageMultiplier }),
+              hpAfter,
+              resultId,
+              scores,
+              ...(syncBonus === undefined ? {} : { syncBonus }),
+            },
           }
         : null;
     }

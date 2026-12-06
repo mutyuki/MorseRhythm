@@ -1,4 +1,5 @@
-import { resolveRound } from "@morse/domain";
+import type { Fraction } from "@morse/domain";
+import { determineOutcome, resolveRound, subtractHp } from "@morse/domain";
 
 import type { BattleState, RoundResolution } from "./battle-state.ts";
 import type { BattleCommand } from "./commands.ts";
@@ -69,6 +70,49 @@ function retryEffects(state: BattleState): readonly BattleEffect[] {
     : [];
 }
 
+function resolveProgress(
+  state: BattleState,
+  command: Extract<BattleCommand, { type: "resolve_round" }>
+):
+  | {
+      readonly damage: Fraction;
+      readonly ok: true;
+      readonly outcome: "ongoing" | "won" | "lost";
+      readonly progress: BattleState["progress"];
+    }
+  | { readonly error: BattleErrorCode; readonly ok: false } {
+  if (command.damageOverride === undefined) {
+    return resolveRound(state.progress, command.scores);
+  }
+  if (state.progress.outcome !== "ongoing") {
+    return { error: "INVALID_PHASE", ok: false };
+  }
+  if (command.scores.length === 0) {
+    return { error: "NO_ELIGIBLE_PLAYERS", ok: false };
+  }
+  if (
+    command.scores.some(
+      (score) =>
+        !Number.isInteger(score) || score < 0 || score > state.progress.scoreMax
+    )
+  ) {
+    return { error: "INVALID_SCORE", ok: false };
+  }
+  const hp = subtractHp(state.progress.hp, command.damageOverride);
+  const completedRounds = state.progress.completedRounds + 1;
+  const outcome = determineOutcome({
+    completedRounds,
+    hp,
+    maxRounds: state.progress.maxRounds,
+  });
+  return {
+    damage: command.damageOverride,
+    ok: true,
+    outcome,
+    progress: { ...state.progress, completedRounds, hp, outcome },
+  };
+}
+
 function applyResolve(
   state: BattleState,
   command: Extract<BattleCommand, { type: "resolve_round" }>
@@ -87,33 +131,33 @@ function applyResolve(
     return fail(state, "INVALID_PHASE");
   }
 
-  const result = resolveRound(state.progress, command.scores);
-  if (!result.ok) {
-    return fail(state, result.error);
+  const resolved = resolveProgress(state, command);
+  if (!resolved.ok) {
+    return fail(state, resolved.error);
   }
+  const { damage: resolvedDamage, outcome, progress } = resolved;
 
-  const { progress } = result;
   const resolution: RoundResolution = {
-    damage: result.damage,
+    damage: resolvedDamage,
     hpAfter: progress.hp.current,
     hpBefore: state.progress.hp.current,
-    outcome: result.outcome,
+    outcome,
     resultId: `round-result:${command.roundId}:${command.revision}`,
     revision: command.revision,
     roundId: command.roundId,
     scores: [...command.scores],
   };
 
-  const ended = result.outcome !== "ongoing";
+  const ended = outcome !== "ongoing";
   const effects: BattleEffect[] = [
     { id: resolution.resultId, type: "round_resolved" },
   ];
-  if (result.outcome === "won") {
+  if (outcome === "won") {
     effects.push({
       id: `battle-won:${command.roundId}`,
       type: "battle_won",
     });
-  } else if (result.outcome === "lost") {
+  } else if (outcome === "lost") {
     effects.push({
       id: `battle-lost:${command.roundId}`,
       type: "battle_lost",
@@ -122,7 +166,7 @@ function applyResolve(
 
   const nextState: BattleState = {
     ...state,
-    endedReason: result.outcome === "ongoing" ? null : result.outcome,
+    endedReason: outcome === "ongoing" ? null : outcome,
     lastResolution: resolution,
     phase: ended ? "ended" : "resolve",
     progress,

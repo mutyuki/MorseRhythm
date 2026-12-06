@@ -108,16 +108,47 @@ export function resultLabel(
   return "ENDED";
 }
 
+export interface DamageBonusInfo {
+  readonly comboStreak?: number | undefined;
+  readonly damageMultiplier?: number | undefined;
+  readonly syncBonus?: boolean | undefined;
+}
+
 export function damageText(
   damage: number | null,
-  denominator: number | null
+  denominator: number | null,
+  bonus?: DamageBonusInfo
 ): string {
   if (damage === null) {
     return "";
   }
+  const rounded = Math.round(damage);
+  const comboStreak = bonus?.comboStreak ?? 0;
+  const hasCombo = comboStreak >= 2;
+  const hasSync = bonus?.syncBonus === true;
+  if (hasCombo || hasSync) {
+    const parts: string[] = [];
+    const multiplierText =
+      typeof bonus?.damageMultiplier === "number" && bonus.damageMultiplier > 1
+        ? `×${Number(bonus.damageMultiplier.toFixed(2))}`
+        : "";
+    if (hasCombo) {
+      parts.push(
+        multiplierText
+          ? `${comboStreak}コンボ ${multiplierText}`
+          : `${comboStreak}コンボ`
+      );
+    } else if (multiplierText) {
+      parts.push(multiplierText);
+    }
+    if (hasSync) {
+      parts.push("シンクロ！");
+    }
+    return `ダメージ ${rounded}！（${parts.join("・")}）`;
+  }
   return denominator === null
-    ? `ダメージ ${Math.round(damage)}`
-    : `ダメージ ${Math.round(damage)}（${denominator}人平均）`;
+    ? `ダメージ ${rounded}`
+    : `ダメージ ${rounded}（${denominator}人平均）`;
 }
 
 export function verdictSummary(counts: {

@@ -155,6 +155,83 @@ describe("部屋レジストリとチケット", () => {
     expect(fixed.pruneIdleRooms(() => false)).toEqual([]);
     expect(fixed.findRoomByCode("PLAY01")).not.toBeNull();
   });
+
+  it("festival.v1・進行難易度カーブ・collectGraceMs=450・combo-sync.v1 が本番エンジンへ接続されている", () => {
+    let now = 1000;
+    const registryA = createRoomRegistry({
+      contentSeed: "fest-seed-1",
+      now: () => now,
+      roomCode: "FEST01",
+    });
+    const registryB = createRoomRegistry({
+      contentSeed: "fest-seed-1",
+      now: () => now,
+      roomCode: "FEST02",
+    });
+
+    const startRoom = (
+      room: ReturnType<typeof registryA.createRoom>["room"]
+    ) => {
+      room.setAudioReady(true);
+      const host = room.engine.connect("host");
+      const snapshots: Record<string, unknown>[] = [];
+      host.subscribe((msg) => {
+        if (msg.type === "snapshot") {
+          snapshots.push(msg.snapshot as Record<string, unknown>);
+        }
+      });
+      host.send({ requestId: 1, type: "create_room" });
+      const p1 = room.engine.connect("p1");
+      p1.send({
+        displayName: "あかり",
+        requestId: 2,
+        roomCode: room.code,
+        type: "join_room",
+      });
+      p1.send({ requestId: 3, type: "ready" });
+      host.send({ requestId: 4, type: "enable_host_audio" });
+      host.send({ requestId: 5, type: "start_battle" });
+      return { host, p1, snapshots };
+    };
+
+    const a = startRoom(registryA.createRoom().room);
+    const b = startRoom(registryB.createRoom().room);
+
+    const roundViewA = a.snapshots.at(-1)?.round as
+      | { example?: Record<string, unknown> }
+      | undefined;
+    const roundViewB = b.snapshots.at(-1)?.round as
+      | { example?: Record<string, unknown> }
+      | undefined;
+    const exampleA = roundViewA?.example;
+    const exampleB = roundViewB?.example;
+    // 同じ seed なら同じ導入語（Tier 1: easy）と表示語・難易度が選ばれる
+    expect(exampleA?.patternId).toBe(exampleB?.patternId);
+    expect(exampleA?.difficulty).toBe("easy");
+    expect(typeof exampleA?.displayText).toBe("string");
+
+    // collectGraceMs === 450 を検証
+    const roomA = registryA.findRoomByCode("FEST01");
+    if (!roomA) {
+      throw new Error("missing room");
+    }
+    const roundA = a.snapshots.at(-1)?.round as {
+      inputWindow: { endsAtServerMonoMs: number; startsAtServerMonoMs: number };
+    };
+    now = roundA.inputWindow.startsAtServerMonoMs;
+    roomA.engine.advance(now); // count_in -> example
+    roomA.engine.advance(now); // example -> perform
+    now = roundA.inputWindow.endsAtServerMonoMs;
+    roomA.engine.advance(now); // perform -> collect
+    expect(roomA.engine.getStateSummary().phase).toBe("collect");
+    const collectTiming = a.snapshots.at(-1)?.timing as {
+      phaseEndsAtServerMonoMs: number;
+    };
+    expect(
+      collectTiming.phaseEndsAtServerMonoMs -
+        roundA.inputWindow.endsAtServerMonoMs
+    ).toBe(450);
+  });
 });
 
 describe("接続チケットの取り出し", () => {

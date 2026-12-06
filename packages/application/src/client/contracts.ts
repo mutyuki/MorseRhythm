@@ -154,6 +154,8 @@ export interface RhythmRestView {
 
 /** お手本の譜面と演奏枠。秒・画面座標は持たない。 */
 export interface ExampleRhythmView {
+  readonly difficulty?: "easy" | "normal";
+  readonly displayText?: string;
   readonly frameUnits: number;
   readonly notes: readonly RhythmNoteView[];
   readonly patternId: string;
@@ -277,7 +279,9 @@ export interface PlayerScoreView {
 
 /** 1問分の確定結果。HPはサーバーが先に更新する。 */
 export interface RoundResultView {
+  readonly comboStreak?: number;
   readonly damage: number;
+  readonly damageMultiplier?: number;
   readonly denominator: number;
   readonly excludedPlayerIds: readonly PlayerId[];
   readonly hpAfter: number;
@@ -287,6 +291,7 @@ export interface RoundResultView {
   readonly resultId: string;
   readonly roundId: RoundId;
   readonly scores: readonly PlayerScoreView[];
+  readonly syncBonus?: boolean;
   readonly totalScore: number;
 }
 
@@ -382,6 +387,18 @@ export type PresentationEvent =
   | BattleEndedEvent
   | RuntimeFaultEvent;
 
+/** バトル終了時の総合ランク。 */
+export type BattleRank = "S" | "A" | "B" | "C";
+
+/** バトル終了時の戦績サマリー。 */
+export interface BattleSummaryView {
+  readonly completedRounds: number;
+  readonly maxComboStreak: number;
+  readonly maxRounds: number;
+  readonly rank: BattleRank;
+  readonly teamPerfectRate: number;
+}
+
 /** 部屋と戦闘の読み取り専用状態。UIはこれを変更しない。 */
 export interface GameView {
   readonly availability: ActionAvailability;
@@ -390,6 +407,7 @@ export interface GameView {
     Partial<Record<GameActionName, AvailabilityReason>>
   >;
   readonly battleId: BattleId | null;
+  readonly battleSummary?: BattleSummaryView;
   readonly boss: BossView;
   readonly connection: ConnectionState;
   readonly diagnostics: DiagnosticsView;
