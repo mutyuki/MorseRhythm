@@ -38,6 +38,7 @@ const node = (): AudioNodeLike => ({
 
 class FakeOscillator implements OscillatorNodeLike {
   readonly frequency = new FakeParam();
+  onended: (() => void) | null = null;
   type = "sine";
   startedAt: number | null = null;
   stoppedAt: number | null = null;
@@ -59,12 +60,13 @@ class FakeOscillator implements OscillatorNodeLike {
 
 class FakeGain implements GainNodeLike {
   readonly gain = new FakeParam();
+  disconnected = false;
   connect(_destination: AudioNodeLike): void {
     void this;
     void _destination;
   }
   disconnect(): void {
-    void this;
+    this.disconnected = true;
   }
 }
 
@@ -371,5 +373,88 @@ describe("音声出力", () => {
     output.dispose();
     states.push(output.readiness());
     expect(states).toEqual(["unavailable", "ready", "unavailable"]);
+  });
+
+  it("playSfxは未準備・suspended時は何もせず、running時は種別ごとの効果音を鳴らす", async () => {
+    const context = new FakeContext();
+    context.currentTime = 10;
+    const output = createAudioOutput({ contextFactory: () => context });
+
+    output.playSfx("hit");
+    expect(context.oscillators).toHaveLength(0);
+
+    await output.prepare();
+    context.state = "suspended";
+    output.playSfx("hit");
+    expect(context.oscillators).toHaveLength(0);
+
+    context.state = "running";
+    output.playSfx("hit");
+    expect(context.oscillators).toHaveLength(2);
+    expect(context.oscillators[0]?.type).toBe("triangle");
+    expect(context.oscillators[0]?.frequency.calls[0]?.value).toBe(180);
+    expect(context.oscillators[0]?.frequency.ramps[0]?.value).toBe(48);
+    expect(context.oscillators[1]?.type).toBe("sine");
+    expect(context.oscillators[1]?.frequency.calls[0]?.value).toBe(880);
+    expect(context.oscillators[1]?.frequency.ramps[0]?.value).toBe(440);
+
+    output.playSfx("big_hit");
+    expect(context.oscillators).toHaveLength(6);
+    expect(
+      context.oscillators
+        .slice(3, 6)
+        .map((osc) => osc.frequency.calls[0]?.value)
+    ).toEqual([523, 659, 784]);
+
+    output.playSfx("miss_hit");
+    expect(context.oscillators).toHaveLength(7);
+    expect(context.oscillators[6]?.frequency.calls[0]?.value).toBe(110);
+    expect(context.oscillators[6]?.frequency.ramps[0]?.value).toBe(70);
+
+    output.playSfx("defeat");
+    expect(context.oscillators).toHaveLength(10);
+    expect(
+      context.oscillators
+        .slice(7, 10)
+        .map((osc) => osc.frequency.calls[0]?.value)
+    ).toEqual([330, 311, 294]);
+    expect(context.oscillators[8]?.startedAt).toBeCloseTo(10.18);
+    expect(context.oscillators[9]?.startedAt).toBeCloseTo(10.36);
+  });
+
+  it("playSfxはstop()で途中切断されず、onendedで後始末される", async () => {
+    const context = new FakeContext();
+    context.currentTime = 5;
+    const output = createAudioOutput({ contextFactory: () => context });
+    await output.prepare();
+
+    output.playSfx("victory");
+    expect(context.oscillators).toHaveLength(4);
+    expect(output.activeNodeCount()).toBe(0);
+    expect(
+      context.oscillators.map((osc) => osc.frequency.calls[0]?.value)
+    ).toEqual([523, 659, 784, 1047]);
+    expect(context.oscillators[1]?.startedAt).toBeCloseTo(5.11);
+    expect(context.oscillators[2]?.startedAt).toBeCloseTo(5.22);
+    expect(context.oscillators[3]?.startedAt).toBeCloseTo(5.33);
+
+    output.stop();
+    expect(
+      context.oscillators.every((oscillator) => !oscillator.disconnected)
+    ).toBe(true);
+
+    context.oscillators[0]?.onended?.();
+    expect(context.oscillators[0]?.disconnected).toBe(true);
+    expect(context.gains[0]?.disconnected).toBe(true);
+  });
+
+  it("playSfxはAudioContext例外を握りつぶして進行を止めない", async () => {
+    const context = new FakeContext();
+    const output = createAudioOutput({ contextFactory: () => context });
+    await output.prepare();
+    context.createOscillator = () => {
+      throw new Error("oscillator error");
+    };
+    expect(() => output.playSfx("victory")).not.toThrow();
   });
 });
