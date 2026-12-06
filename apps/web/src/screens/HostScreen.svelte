@@ -18,7 +18,19 @@
   import { exampleRadius, symbolScale } from "../ui/metrics.js";
   import { JUDGE_DURATIONS } from "../ui/judge.js";
   import { seatStatus } from "../ui/seat-states.js";
-  import { damageText, resultLabel, timedSceneOf, startReasonText, verdictSummary } from "./host-view.js";
+  import {
+    aggregateCounts,
+    beatIndexOf,
+    countInDigitOf,
+    damageText,
+    resultLabel,
+    roundCounterText,
+    startReasonText,
+    summaryText,
+    timedSceneOf,
+    turnBadgeOf,
+    verdictSummary,
+  } from "./host-view.js";
 
   let view = $state<GameView | null>(null);
   let error = $state<string | null>(null);
@@ -46,7 +58,8 @@
   let returnedToLobby = $state(false);
   let clockOffsetMs = $state(0);
 
-  const scene = $derived(timedSceneOf(view, performance.timeOrigin + now + clockOffsetMs));
+  const serverNowMs = $derived(performance.timeOrigin + now + clockOffsetMs);
+  const scene = $derived(timedSceneOf(view, serverNowMs));
   const players = $derived<GameView["players"]>(view ? view.players : []);
   const verdicts = $derived(Object.fromEntries(players.flatMap((player) => {
     const judged = feedback[player.playerId];
@@ -65,15 +78,34 @@
     return (["square", "triangle", "circle"] as const)[hash % 3] ?? "square";
   });
   const exampleStartMs = $derived(inputWindow ? inputWindow.startsAtServerMonoMs - (example?.frameUnits ?? 0) * unitMs : 0);
-  const trailUnits = $derived(Math.max(0, (performance.timeOrigin + now + clockOffsetMs - exampleStartMs) / unitMs));
+  const trailUnits = $derived(Math.max(0, (serverNowMs - exampleStartMs) / unitMs));
   const patternUnits = $derived(example?.notes.reduce((end, note) => Math.max(end, note.startUnits + note.durationUnits), 0) ?? 0);
   const returnDurationMs = $derived(returnBeatMs * ENEMY_RETURN_BEATS);
   const laserDurationMs = $derived(returnBeatMs * LASER_BEATS);
   const returnElapsedMs = $derived(returnAtMs === null ? returnDurationMs : Math.max(0, now - returnAtMs));
   const returning = $derived(returnAtMs !== null && returnElapsedMs < returnDurationMs);
   const visibleEnemyHp = $derived(returning && hpb !== null ? hpb + (returnHpAfter - hpb) * Math.min(1, returnElapsedMs / 500) : view?.boss.hp ?? 1000);
+  const hpRatio = $derived(view && view.boss.maxHp > 0 ? Math.min(1, Math.max(0, visibleEnemyHp / view.boss.maxHp)) : 0);
+  const hpRounded = $derived(Math.max(0, Math.round(visibleEnemyHp)));
+  const turnBadge = $derived(turnBadgeOf(scene, returning));
+  const beatIndex = $derived(beatIndexOf(view, serverNowMs));
+  const countInDigit = $derived(returning ? null : countInDigitOf(view, serverNowMs));
+  const roundLabel = $derived(roundCounterText(view?.round?.completedRounds, view?.round?.maxRounds));
 
   const elapsed = $derived(now);
+
+  function clearRoundDisplay() {
+    if (returnTimer) {
+      clearTimeout(returnTimer);
+      returnTimer = null;
+    }
+    beams = [];
+    damage = null;
+    denominator = null;
+    counts = null;
+    hpb = null;
+    returnAtMs = null;
+  }
 
   function notesStarted(notes: readonly { startUnits: number }[], fromMs: number) {
     const current = performance.timeOrigin + elapsed + clockOffsetMs;
@@ -83,7 +115,7 @@
 
   const coreRadius = $derived(
     scene === "example" && example
-      ? exampleRadius(example.notes, (performance.timeOrigin + now + clockOffsetMs - exampleStartMs) / unitMs, patternUnits)
+      ? exampleRadius(example.notes, (serverNowMs - exampleStartMs) / unitMs, patternUnits)
       : symbolScale(patternUnits) / 5
   );
   const activeNotes = $derived.by(() => {
@@ -115,7 +147,15 @@
         controller = connected.controller;
         serverClock = () => connected.diagnostics().clockOffsetMs ?? 0;
         stop = connected.controller.subscribe(() => {
-          view = connected.view();
+          const next = connected.view();
+          if (next.battleId !== view?.battleId) {
+            clearRoundDisplay();
+            feedback = {};
+            if (next.battleId !== null) {
+              disconnected = false;
+            }
+          }
+          view = next;
         });
         stopEffects = connected.subscribeEffects((event: PresentationEvent) => {
           handleEffect(event);
@@ -151,16 +191,10 @@
       now = returnAtMs;
       beams = event.result.scores.map((score) => ({ playerId: score.playerId, score: score.score }));
       feedback = Object.fromEntries(event.result.scores.map((score) => [score.playerId, { verdict: verdictSummary(score.counts), expiresAtMs: now + 1200, roundId: view?.roundId ?? null }]));
-      const first = event.result.scores[0];
-      counts = first?.counts ?? null;
+      counts = aggregateCounts(event.result.scores);
       if (returnTimer) clearTimeout(returnTimer);
       returnTimer = setTimeout(() => {
-        beams = [];
-        damage = null;
-        denominator = null;
-        counts = null;
-        hpb = null;
-        returnAtMs = null;
+        clearRoundDisplay();
       }, returnBeatMs * ENEMY_RETURN_BEATS);
       return;
     }
@@ -197,8 +231,10 @@
         fault = started.error;
       } else {
         returnedToLobby = false;
+        disconnected = false;
         feedback = {};
         fault = null;
+        clearRoundDisplay();
       }
     } finally {
       busy = false;
@@ -222,8 +258,33 @@
 
   {#if !error && (!view || scene === "lobby" || returnedToLobby)}
     <section class="lobby">
+      <header class="lobby-header">
+        <h1 class="lobby-title">MORSE RHYTHM</h1>
+        <p class="lobby-count">
+          参加中 <span class="lobby-count-num">{connectedPlayers.length}</span> / 8 人
+        </p>
+      </header>
       <div class="seats">
         <SeatGrid players={connectedPlayers} {verdicts} />
+      </div>
+      <div class="lobby-rules" aria-label="あそびかた">
+        <div class="rule-card">
+          <span class="rule-num">①</span>
+          <span class="rule-text">お手本をきく</span>
+        </div>
+        <span class="rule-arrow" aria-hidden="true">→</span>
+        <div class="rule-card">
+          <span class="rule-num">②</span>
+          <div class="rule-body">
+            <span class="rule-text">おなじリズムで押す</span>
+            <span class="rule-sub">（● 短 / ━━ 長）</span>
+          </div>
+        </div>
+        <span class="rule-arrow" aria-hidden="true">→</span>
+        <div class="rule-card">
+          <span class="rule-num">③</span>
+          <span class="rule-text">みんなで攻撃！</span>
+        </div>
       </div>
       <div class="start">
         <AvailabilityAction
@@ -238,6 +299,26 @@
   {:else if view}
     <section class="battle">
       {#if scene !== "ended" || returning}
+      <header class="hud" aria-label="進行状況">
+        <div class="hud-left">
+          <span class={['turn-badge', `tone-${turnBadge.tone}`]}>{turnBadge.label}</span>
+          <div class="beat-dots" aria-hidden="true">
+            {#each [0, 1, 2, 3] as dot}
+              <span class={['beat-dot', `tone-${turnBadge.tone}`, { active: beatIndex === dot, accent: dot === 0 }]}></span>
+            {/each}
+          </div>
+        </div>
+        <div class="hud-center" aria-label={`ボスHP ${hpRounded} / ${view.boss.maxHp}`}>
+          <div class="hp-track">
+            <div class="hp-fill" style={`width:${hpRatio * 100}%`}></div>
+          </div>
+          <span class="hp-text">HP {hpRounded} / {view.boss.maxHp}</span>
+        </div>
+        <div class="hud-right">
+          <span class="round-counter">{roundLabel}</span>
+        </div>
+      </header>
+
       <div
         class={['enemy-wrap', { example: scene === "example", perform: scene === "perform" || scene === "collect" || scene === "attack" }]}
         style={`left:${enemyX}px;top:${ENEMY_Y - 230}px`}
@@ -250,6 +331,12 @@
           shape={enemyShape}
         />
       </div>
+      {/if}
+
+      {#if scene === "count_in" && !returning && countInDigit !== null}
+        {#key countInDigit}
+          <p class="countdown" aria-live="off">{countInDigit}</p>
+        {/key}
       {/if}
 
       {#if example && !returning && (scene === "example" || scene === "perform" || scene === "collect")}
@@ -270,8 +357,8 @@
         <p class="damage">{damageText(damage, denominator)}</p>
       {/if}
       {#if counts}
-        <p class="summary" data-verdict={counts.miss + counts.extra === 0 ? "good" : "bad"}>
-          {counts.perfect}ぴったり / {counts.close}おしい / {counts.miss}ミス
+        <p class="summary" data-verdict={verdictSummary(counts) === "miss" ? "bad" : "good"}>
+          {summaryText(counts)}
         </p>
       {/if}
 
@@ -314,7 +401,11 @@
         <AvailabilityAction
           enabled={true}
           label="受付に戻る"
-          onaction={() => { returnedToLobby = true; }}
+          onaction={() => {
+            returnedToLobby = true;
+            disconnected = false;
+            clearRoundDisplay();
+          }}
           pending={busy}
           reason=""
         />
@@ -333,9 +424,172 @@
 
 <style>
   .lobby, .battle { position: absolute; inset: 0; }
+  .lobby-header {
+    position: absolute;
+    left: 40px;
+    right: 40px;
+    top: 24px;
+    height: 52px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .lobby-title {
+    margin: 0;
+    font-size: 36px;
+    line-height: 1;
+    letter-spacing: 0.08em;
+    color: var(--mr-ink);
+  }
+  .lobby-count {
+    margin: 0;
+    font-size: 24px;
+    line-height: 1;
+    color: var(--mr-player);
+    font-variant-numeric: tabular-nums;
+  }
+  .lobby-count-num { font-size: 32px; color: var(--mr-ink); }
   .seats { position: absolute; left: 40px; top: 80px; width: 1200px; }
+  .lobby .seats { top: 96px; }
   .seats.bottom { top: 560px; }
+  .lobby-rules {
+    position: absolute;
+    left: 40px;
+    right: 40px;
+    top: 306px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+  }
+  .rule-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 20px 24px;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .rule-body { display: flex; flex-direction: column; gap: 4px; }
+  .rule-num { font-size: 30px; line-height: 1; color: var(--mr-player); }
+  .rule-text { font-size: 26px; line-height: 1.2; color: var(--mr-ink); white-space: nowrap; }
+  .rule-sub { font-size: 22px; line-height: 1.2; color: var(--mr-hit); white-space: nowrap; }
+  .rule-arrow { font-size: 30px; color: rgba(255, 255, 255, 0.55); }
   .start { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); }
+  .hud {
+    position: absolute;
+    left: 40px;
+    right: 40px;
+    top: 16px;
+    height: 46px;
+    z-index: 10;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 16px;
+    pointer-events: none;
+  }
+  .hud-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    justify-self: start;
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
+  .turn-badge {
+    font-size: 22px;
+    line-height: 1.1;
+    white-space: nowrap;
+    color: var(--mr-ink);
+  }
+  .turn-badge.tone-perform { color: var(--mr-hit); }
+  .turn-badge.tone-attack { color: var(--mr-enemy); }
+  .beat-dots { display: flex; align-items: center; gap: 8px; }
+  .beat-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.25);
+    transition: transform 80ms ease-out, background-color 80ms ease-out;
+  }
+  .beat-dot.accent { width: 12px; height: 12px; }
+  .beat-dot.active {
+    background: var(--mr-ink);
+    transform: scale(1.3);
+  }
+  .beat-dot.active.tone-perform { background: var(--mr-hit); }
+  .beat-dot.active.tone-attack { background: var(--mr-enemy); }
+  .hud-center {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    justify-self: center;
+    padding: 6px 18px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
+  .hp-track {
+    width: 240px;
+    height: 14px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+  }
+  .hp-fill {
+    height: 100%;
+    border-radius: 7px;
+    background: var(--mr-enemy);
+  }
+  .hp-text {
+    font-size: 20px;
+    line-height: 1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: var(--mr-ink);
+  }
+  .hud-right {
+    justify-self: end;
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
+  .round-counter {
+    font-size: 20px;
+    line-height: 1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: var(--mr-ink);
+  }
+  .countdown {
+    position: absolute;
+    left: 410px;
+    top: 240px;
+    transform: translateY(-50%);
+    margin: 0;
+    z-index: 6;
+    font-size: 120px;
+    line-height: 1;
+    color: var(--mr-hit);
+    text-shadow: 0 0 28px rgba(255, 240, 30, 0.55);
+    pointer-events: none;
+    animation: count-pulse 260ms ease-out;
+  }
+  @keyframes count-pulse {
+    from {
+      opacity: 0.4;
+      transform: translateY(-50%) scale(1.25);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(-50%) scale(1);
+    }
+  }
   .enemy-wrap {
     position: absolute;
     top: 20px;
@@ -349,27 +603,39 @@
     left: 50px;
     top: 486px;
     margin: 0;
+    z-index: 4;
     font-size: 48px;
     line-height: 1;
-    -webkit-text-stroke: 2px var(--mr-ink);
-    color: transparent;
+    color: var(--mr-ink);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
   }
-  .reading.active { color: var(--mr-hit); -webkit-text-stroke: 0; }
+  .reading.active {
+    color: var(--mr-hit);
+    text-shadow:
+      0 0 18px rgba(255, 240, 30, 0.65),
+      0 2px 10px rgba(0, 0, 0, 0.85);
+  }
   .strip { position: absolute; inset: 0; pointer-events: none; }
   .damage {
     position: absolute;
     left: 50px;
-    top: 486px;
+    top: 90px;
     margin: 0;
-    font-size: 28px;
+    z-index: 6;
+    font-size: 42px;
+    line-height: 1.1;
     color: var(--mr-hit);
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
   }
   .summary {
     position: absolute;
     left: 50px;
-    top: 522px;
+    top: 142px;
     margin: 0;
-    font-size: 20px;
+    z-index: 6;
+    font-size: 22px;
+    line-height: 1.2;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
   }
   .summary[data-verdict="good"] { color: var(--mr-judge-perfect); }
   .summary[data-verdict="bad"] { color: var(--mr-judge-miss); }
