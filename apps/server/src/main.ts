@@ -77,7 +77,7 @@ export function startServer(options: StartServerOptions = {}) {
     for (const request of registry.takeFinishRequests()) {
       registry.getRoom(request.roomId)?.engine.endBattle(request.reason);
     }
-  }, 200);
+  }, 25);
   tick.unref();
 
   // TCPが閉じない回線断も検出し、切断者を再戦の対象へ残さない。

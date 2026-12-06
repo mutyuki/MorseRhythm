@@ -48,6 +48,7 @@ function battleIdOf(roomId: string): string {
 
 interface Connection {
   playerId: string | null;
+  readonly role: "host" | "participant";
   readonly sessionId: string;
   readonly transport: TransportPort;
 }
@@ -60,9 +61,11 @@ interface RoomState {
   clockOffsetMs: number;
   collectWindow: ReturnType<typeof createCollectWindow> | null;
   readonly connections: Map<SocketPort, Connection>;
+  currentPhase: string;
   hasClockModel: boolean;
   hostDisconnectQueued: boolean;
   inputWindowStartServerMs: number;
+  lastResolvedKey: string | null;
   preparedRoundId: string | null;
   readonly room: RoomHandle;
   scheduled: ReturnType<typeof createScheduleBroadcaster> | null;
@@ -163,11 +166,39 @@ export function createRoomService(registry: RoomRegistry): RoomService {
       scheduledRoundId: null,
       scheduledStartsAtMs: null,
       connections: new Map(),
+      currentPhase: "lobby",
       hostDisconnectQueued: false,
+      lastResolvedKey: null,
       room,
     };
     rooms.set(room.roomId, created);
     return created;
+  };
+
+  const resetRoundState = (state: RoomState) => {
+    state.attempts = null;
+    state.collectWindow = null;
+    state.lastResolvedKey = null;
+    state.preparedRoundId = null;
+    state.scheduled = null;
+    state.scheduledRoundId = null;
+    state.scheduledStartsAtMs = null;
+  };
+
+  const replacePreviousHost = (state: RoomState, nextSocket: SocketPort) => {
+    for (const [existingSocket, existingConn] of [...state.connections]) {
+      if (existingSocket !== nextSocket && existingConn.role === "host") {
+        state.connections.delete(existingSocket);
+        socketRooms.delete(existingSocket);
+        existingConn.transport.dispose();
+        try {
+          existingSocket.close(1000, "replaced");
+        } catch {
+          // 既に閉じているソケットは無視する
+        }
+      }
+    }
+    state.actor.reconnectHost();
   };
 
   const broadcast = (state: RoomState, message: Record<string, unknown>) => {
@@ -184,7 +215,12 @@ export function createRoomService(registry: RoomRegistry): RoomService {
   ): Connection => {
     const sessionId = `session-${randomUUID()}`;
     const transport = state.room.engine.connect(sessionId);
-    const connection: Connection = { playerId: null, sessionId, transport };
+    const connection: Connection = {
+      playerId: null,
+      role,
+      sessionId,
+      transport,
+    };
 
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: engineの応答種別ごとの分岐を1箇所に保つ
     transport.subscribe((engineMessage) => {
@@ -197,6 +233,13 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           state.actor.connectPlayer(asPlayerId(connection.playerId));
         }
         const gameView = engineMessage.snapshot as Record<string, unknown>;
+        const previousPhase = state.currentPhase;
+        if (typeof gameView.phase === "string") {
+          state.currentPhase = gameView.phase;
+        }
+        if (gameView.phase === "ended" && previousPhase !== "ended") {
+          resetRoundState(state);
+        }
         sendTo(socket, connection.sessionId, {
           snapshot: {
             ...gameView,
@@ -224,13 +267,15 @@ export function createRoomService(registry: RoomRegistry): RoomService {
         if (roundId && gameView.phase === "count_in") {
           if (state.preparedRoundId !== roundId) {
             state.preparedRoundId = roundId;
-            broadcast(state, {
-              planId: roundId,
-              roundId: asRoundId(roundId),
-              type: "round_prepared",
-              ...envelope("broadcast"),
-              battleId: asBattleId(state.battleId ?? ""),
-              epoch: EPOCH,
+            const preparedBattleId = state.battleId ?? "";
+            queueMicrotask(() => {
+              broadcast(state, {
+                planId: roundId,
+                roundId: asRoundId(roundId),
+                type: "round_prepared",
+                battleId: asBattleId(preparedBattleId),
+                epoch: EPOCH,
+              });
             });
           }
           const timing = gameView.timing as {
@@ -258,27 +303,27 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             });
             if (result?.kind === "committed") {
               state.scheduledRoundId = roundId;
-              broadcast(state, {
-                planId: roundId,
-                roundId: asRoundId(roundId),
-                startsAtServerMonoMs: asServerMonoMs(
-                  result.startsAtServerMonoMs
-                ),
-                type: "round_scheduled",
-                ...envelope("broadcast"),
-                battleId: asBattleId(state.battleId ?? ""),
-                epoch: EPOCH,
-              });
-              broadcast(state, {
-                planId: roundId,
-                startsAtServerMonoMs: asServerMonoMs(
-                  result.startsAtServerMonoMs
-                ),
-                type: "schedule_committed",
-                ...envelope("broadcast"),
-                battleId: asBattleId(state.battleId ?? ""),
-                epoch: EPOCH,
-                roundId: asRoundId(roundId),
+              const committedBattleId = state.battleId ?? "";
+              const startsAtServerMonoMs = asServerMonoMs(
+                result.startsAtServerMonoMs
+              );
+              queueMicrotask(() => {
+                broadcast(state, {
+                  planId: roundId,
+                  roundId: asRoundId(roundId),
+                  startsAtServerMonoMs,
+                  type: "round_scheduled",
+                  battleId: asBattleId(committedBattleId),
+                  epoch: EPOCH,
+                });
+                broadcast(state, {
+                  planId: roundId,
+                  startsAtServerMonoMs,
+                  type: "schedule_committed",
+                  battleId: asBattleId(committedBattleId),
+                  epoch: EPOCH,
+                  roundId: asRoundId(roundId),
+                });
               });
             }
           }
@@ -388,24 +433,27 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             })),
           },
           type: "round_resolved",
-          ...envelope("broadcast"),
           battleId: asBattleId(battleIdOf(state.room.roomId)),
           epoch: EPOCH,
           roundId: asRoundId(eventMessage.roundId ?? ""),
         };
-        state.attempts?.resolve();
-        state.attempts = null;
-        state.collectWindow = null;
-        state.scheduled = null;
-        state.scheduledRoundId = null;
-        // 全端末へ同じ内容を1回だけ配信する。
-        broadcast(state, resolved);
+        const resolvedKey = `${eventMessage.roundId ?? ""}:${eventMessage.result.resultId}`;
+        if (state.lastResolvedKey !== resolvedKey) {
+          state.lastResolvedKey = resolvedKey;
+          state.attempts?.resolve();
+          state.attempts = null;
+          state.collectWindow = null;
+          state.scheduled = null;
+          state.scheduledRoundId = null;
+          state.scheduledStartsAtMs = null;
+        }
+        // engine は接続ごとに1回ずつ event を流すため、この接続にだけ送る。
+        sendTo(socket, connection.sessionId, resolved);
       }
     });
 
     state.connections.set(socket, connection);
     socketRooms.set(socket, state);
-    void role;
     void roomCode;
     return connection;
   };
@@ -424,8 +472,15 @@ export function createRoomService(registry: RoomRegistry): RoomService {
         connection?.transport.dispose();
         state.connections.delete(socket);
         socketRooms.delete(socket);
-        if (ticket?.role === "host") {
-          state.actor.disconnectHost();
+        if (connection?.role === "host" || ticket?.role === "host") {
+          const hasOtherHost = [...state.connections.values()].some(
+            (conn) => conn.role === "host"
+          );
+          const isBattleActive =
+            state.currentPhase !== "lobby" && state.currentPhase !== "ended";
+          if (!hasOtherHost && isBattleActive) {
+            state.actor.disconnectHost();
+          }
         } else {
           const playerId = connection?.playerId;
           if (playerId) {
@@ -438,7 +493,12 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             roomId: state.room.roomId,
           });
         }
-        if (state.connections.size === 0) {
+        state.actor.clearFinishRequests();
+        if (
+          state.connections.size === 0 &&
+          state.currentPhase !== "lobby" &&
+          state.currentPhase !== "ended"
+        ) {
           registry.enqueueFinishRequest({
             reason: "all_players_disconnected",
             roomId: state.room.roomId,
@@ -480,6 +540,23 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           return;
         }
 
+        if (message.type === "clock_probe") {
+          const serverNow = registry.now();
+          const existingRoomState = socketRooms.get(socket);
+          const existingConnection = existingRoomState?.connections.get(socket);
+          if (existingRoomState) {
+            existingRoomState.clockOffsetMs =
+              serverNow - (message.clientMonoMs as number);
+          }
+          sendTo(socket, existingConnection?.sessionId ?? fallbackSession, {
+            clientMonoMs: message.clientMonoMs,
+            replyToMessageId: message.messageId,
+            serverMonoMs: asServerMonoMs(serverNow),
+            type: "clock_reply",
+          });
+          return;
+        }
+
         const existingState = socketRooms.get(socket);
         let room: RoomHandle | null = existingState?.room ?? null;
         if (!room && message.type === "join_room") {
@@ -515,6 +592,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
               type: "join_room",
             });
           } else if (ticket.role === "host") {
+            replacePreviousHost(state, socket);
             connection = attach(state, socket, "host", room.code);
             connection.transport.send({ requestId: 0, type: "create_room" });
           } else {
@@ -546,15 +624,25 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             });
             return;
           case "start_battle":
+            if (
+              ticket.role === "host" &&
+              (state.currentPhase === "lobby" || state.currentPhase === "ended")
+            ) {
+              resetRoundState(state);
+            }
             connection.transport.send({
               requestId,
               type: "start_battle",
             });
             return;
           case "audio_ready":
+            if (ticket.role !== "host") {
+              sendError(socket, connection.sessionId, "NOT_HOST", requestId);
+              return;
+            }
+            state.audioPlanReady = message.audioReady;
+            state.room.setAudioReady(message.audioReady);
             if (message.audioReady) {
-              state.audioPlanReady = true;
-              state.room.setAudioReady(true);
               connection.transport.send({
                 requestId,
                 type: "enable_host_audio",
@@ -635,24 +723,13 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             socketRooms.delete(socket);
             socket.close(1000, "leave_room");
             return;
-          case "clock_probe": {
-            const serverNow = registry.now();
-            state.clockOffsetMs = serverNow - (message.clientMonoMs as number);
-            sendTo(socket, fallbackSession, {
-              clientMonoMs: message.clientMonoMs,
-              replyToMessageId: message.messageId,
-              serverMonoMs: asServerMonoMs(serverNow),
-              type: "clock_reply",
-            });
-            return;
-          }
           default:
             sendError(socket, fallbackSession, "INVALID_MESSAGE");
         }
       },
       onOpen: (_event, ws) => {
         const socket = ws as SocketPort;
-        if (!ticket?.roomId) {
+        if (!ticket?.roomId || ticket.role !== "host") {
           return;
         }
         const room = registry.getRoom(ticket.roomId);
@@ -660,6 +737,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           return;
         }
         const state = stateOf(room);
+        replacePreviousHost(state, socket);
         if (!state.connections.has(socket)) {
           const connection = attach(state, socket, "host", room.code);
           connection.transport.send({ requestId: 0, type: "create_room" });

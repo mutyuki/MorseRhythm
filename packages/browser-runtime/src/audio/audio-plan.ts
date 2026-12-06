@@ -9,6 +9,7 @@ const UNITS_PER_BEAT = 4;
 export interface ScheduledClick {
   readonly atAudioSeconds: number;
   readonly atUnits: number;
+  readonly durationSeconds?: number;
   readonly role: ScheduledRole;
 }
 

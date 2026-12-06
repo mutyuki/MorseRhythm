@@ -25,12 +25,21 @@ export interface WebSocketTransport extends TransportPort {
   readonly errorCode: () => string | null;
 }
 
-function envelope() {
-  return {
-    connectionSessionId: `session-${crypto.randomUUID()}`,
-    messageId: `message-${crypto.randomUUID()}`,
-    protocolVersion: PROTOCOL_VERSION,
-  };
+function createId(prefix: string): string {
+  const webCrypto = globalThis.crypto;
+  if (typeof webCrypto?.randomUUID === "function") {
+    return `${prefix}-${webCrypto.randomUUID()}`;
+  }
+  if (typeof webCrypto?.getRandomValues === "function") {
+    const bytes = new Uint8Array(16);
+    webCrypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (byte) =>
+      byte.toString(16).padStart(2, "0")
+    ).join("");
+    return `${prefix}-${hex}`;
+  }
+  const random = Math.random().toString(36).slice(2);
+  return `${prefix}-${Date.now().toString(36)}-${random}`;
 }
 
 function toText(data: unknown): string {
@@ -76,6 +85,7 @@ function toProtocolInputs(
 export function createWebSocketTransport(
   options: WebSocketTransportOptions
 ): WebSocketTransport {
+  const connectionSessionId = createId("session");
   const listeners = new Set<(message: ServerMessage) => void>();
   const pending = new Map<number, { readonly type: ClientMessage["type"] }>();
   let socket: WebSocket | null = null;
@@ -83,11 +93,41 @@ export function createWebSocketTransport(
   let errorCode: string | null = null;
   let lastSnapshot: Record<string, unknown> | null = null;
   const outbox: string[] = [];
-  const clockWaiters = new Map<string, (sample: ClockSample) => void>();
+  const clockWaiters = new Map<
+    string,
+    {
+      readonly reject: (error: Error) => void;
+      readonly resolve: (sample: ClockSample) => void;
+      readonly timer: ReturnType<typeof setTimeout>;
+    }
+  >();
+
+  const envelope = () => ({
+    connectionSessionId,
+    messageId: createId("message"),
+    protocolVersion: PROTOCOL_VERSION,
+  });
 
   const emit = (message: ServerMessage) => {
     for (const listener of [...listeners]) {
       listener(message);
+    }
+  };
+
+  const settlePendingOnDisconnect = () => {
+    outbox.length = 0;
+    for (const requestId of [...pending.keys()]) {
+      pending.delete(requestId);
+      emit({
+        requestId,
+        result: { error: "CONNECTION_FAILED", ok: false },
+        type: "action_result",
+      });
+    }
+    for (const [messageId, waiter] of [...clockWaiters.entries()]) {
+      clockWaiters.delete(messageId);
+      clearTimeout(waiter.timer);
+      waiter.reject(new Error("CONNECTION_FAILED"));
     }
   };
 
@@ -97,6 +137,7 @@ export function createWebSocketTransport(
   const fail = (code: string) => {
     errorCode = code;
     state = "offline";
+    settlePendingOnDisconnect();
     const snapshot = snapshotWithConnection("offline");
     if (snapshot) {
       emit({ snapshot, type: "snapshot" });
@@ -192,10 +233,11 @@ export function createWebSocketTransport(
         const waiter = clockWaiters.get(replyTo);
         if (waiter) {
           clockWaiters.delete(replyTo);
+          clearTimeout(waiter.timer);
           const t4 = performance.timeOrigin + performance.now();
           const t1 = Number(parsed.clientMonoMs);
           const server = Number(parsed.serverMonoMs);
-          waiter(computeClockSample(t1, server, server, t4));
+          waiter.resolve(computeClockSample(t1, server, server, t4));
         }
         return;
       }
@@ -222,12 +264,15 @@ export function createWebSocketTransport(
       socket = null;
       if (state === "online") {
         state = "offline";
+        settlePendingOnDisconnect();
         const snapshot = snapshotWithConnection("offline");
         if (snapshot) {
           emit({ snapshot, type: "snapshot" });
         }
       } else if (state === "connecting" && errorCode === null) {
         fail("CONNECTION_FAILED");
+      } else {
+        settlePendingOnDisconnect();
       }
     });
 
@@ -239,6 +284,15 @@ export function createWebSocketTransport(
   };
 
   const send = (message: ClientMessage) => {
+    if (state === "offline") {
+      emit({
+        requestId: message.requestId,
+        result: { error: "CONNECTION_FAILED", ok: false },
+        type: "action_result",
+      });
+      return;
+    }
+
     const queue = (payload: string) => {
       if (!socket || socket.readyState !== WebSocket.OPEN) {
         outbox.push(payload);
@@ -342,9 +396,12 @@ export function createWebSocketTransport(
   return {
     clockProbe: () =>
       new Promise<ClockSample>((resolve, reject) => {
+        if (!socket || socket.readyState !== WebSocket.OPEN) {
+          reject(new Error("CONNECTION_FAILED"));
+          return;
+        }
         const t1 = performance.timeOrigin + performance.now();
-        const messageId = `clock-${crypto.randomUUID()}`;
-        clockWaiters.set(messageId, resolve);
+        const messageId = createId("clock");
         const payload = JSON.stringify({
           clientMonoMs: t1,
           connectionSessionId: "clock",
@@ -352,22 +409,24 @@ export function createWebSocketTransport(
           protocolVersion: "1",
           type: "clock_probe",
         });
-        if (!socket || socket.readyState !== WebSocket.OPEN) {
-          clockWaiters.delete(messageId);
-          reject(new Error("CONNECTION_FAILED"));
-          return;
-        }
-        socket.send(payload);
-        setTimeout(() => {
+        const timer = setTimeout(() => {
           if (clockWaiters.delete(messageId)) {
             reject(new Error("CLOCK_TIMEOUT"));
           }
         }, 3000);
+        clockWaiters.set(messageId, { reject, resolve, timer });
+        socket.send(payload);
       }),
     connectionState: () => state,
     dispose: () => {
       listeners.clear();
       pending.clear();
+      outbox.length = 0;
+      for (const [messageId, waiter] of [...clockWaiters.entries()]) {
+        clockWaiters.delete(messageId);
+        clearTimeout(waiter.timer);
+        waiter.reject(new Error("CONNECTION_FAILED"));
+      }
       socket?.close();
       socket = null;
       state = "offline";

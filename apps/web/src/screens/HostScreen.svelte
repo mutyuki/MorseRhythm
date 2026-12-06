@@ -21,6 +21,7 @@
 
   let view = $state<GameView | null>(null);
   let error = $state<string | null>(null);
+  let bundle = $state<Awaited<ReturnType<typeof connectRealClient>> | null>(null);
   let controller = $state<Awaited<
     ReturnType<typeof connectRealClient>
   >["controller"] | null>(null);
@@ -95,23 +96,24 @@
     }, 16);
     void (async () => {
       try {
-        const bundle = await connectRealClient({
+        const connected = await connectRealClient({
           origin: window.location.origin,
           role: "host",
         });
         if (disposed) {
-          bundle.controller.dispose();
+          connected.controller.dispose();
           return;
         }
-        controller = bundle.controller;
-        serverClock = () => bundle.diagnostics().clockOffsetMs ?? 0;
-        stop = bundle.controller.subscribe(() => {
-          view = bundle.view();
+        bundle = connected;
+        controller = connected.controller;
+        serverClock = () => connected.diagnostics().clockOffsetMs ?? 0;
+        stop = connected.controller.subscribe(() => {
+          view = connected.view();
         });
-        stopEffects = bundle.subscribeEffects((event: PresentationEvent) => {
+        stopEffects = connected.subscribeEffects((event: PresentationEvent) => {
           handleEffect(event);
         });
-        view = bundle.view();
+        view = connected.view();
       } catch {
         error = "サーバーへ接続できません";
       }
@@ -168,21 +170,25 @@
   }
 
   async function start() {
-    if (!controller || busy) {
+    if (!controller || busy || view?.connection === "offline") {
       return;
     }
     busy = true;
     try {
-      if (!controller.status().audioEnabled) {
+      if (view?.availability.enableHostAudio) {
         const audio = await controller.enableAudio();
         if (!audio.ok) {
           fault = "AUDIO_UNAVAILABLE";
           return;
         }
+      } else if (!(await bundle?.prepareAudio())) {
+        fault = "AUDIO_UNAVAILABLE";
+        return;
       }
-      const result = await controller.start();
-      if (!result.ok) fault = result.error;
-      else {
+      const started = await controller.start();
+      if (!started.ok) {
+        fault = started.error;
+      } else {
         returnedToLobby = false;
         verdicts = {};
         lastJudge = null;
@@ -218,11 +224,11 @@
       </div>
       <div class="start">
         <AvailabilityAction
-          enabled={view?.availability.startBattle ?? false}
+          enabled={(view?.availability.startBattle ?? false) && view?.connection !== "offline"}
           label="開始"
           onaction={start}
           pending={busy}
-          reason={startReason}
+          reason={view?.connection === "offline" ? "接続が切れました。再読み込みしてください" : startReason}
         />
       </div>
     </section>
@@ -314,6 +320,10 @@
     {/if}
   {/if}
 
+  {#if view?.connection === "offline"}
+    <p class="offline" role="alert">接続が切れました。再読み込みしてください</p>
+  {/if}
+
   {#if fault}
     <p class="fault">実行エラー: {fault}</p>
   {/if}
@@ -370,6 +380,19 @@
     left: 50%;
     bottom: 24px;
     transform: translateX(-50%);
+  }
+  .offline {
+    z-index: 35;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    margin: 0;
+    padding: 12px 16px;
+    background: var(--mr-enemy);
+    color: var(--mr-ink);
+    font-size: 24px;
+    text-align: center;
   }
   .fault {
     z-index: 30;

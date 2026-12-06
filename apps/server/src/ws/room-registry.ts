@@ -76,6 +76,9 @@ function seededRandom(seed: string): () => number {
   for (const char of seed) {
     state = (state * 31 + char.charCodeAt(0)) % modulus;
   }
+  if (state <= 0) {
+    state = 1;
+  }
   return () => {
     state = (state * 48_271) % modulus;
     return state / modulus;
@@ -87,7 +90,7 @@ function createQuestions() {
     "words.v1",
     DEFAULT_BATTLE_CONFIG.maxRounds,
     {
-      next: seededRandom(DEFAULT_BATTLE_CONFIG.contentSeed ?? "server-seed"),
+      next: seededRandom(DEFAULT_BATTLE_CONFIG.contentSeed ?? randomUUID()),
     }
   );
   if (!selected.ok) {
@@ -133,6 +136,7 @@ function createEngine(
     roomId,
     scoreMax: DEFAULT_BATTLE_CONFIG.scoreMax,
     scoring: createPrototypeCompatibleScoringPolicy(),
+    selectQuestions: createQuestions,
     windows: {
       closeWindowMs: DEFAULT_BATTLE_CONFIG.closeWindowMs,
       perfectWindowMs: DEFAULT_BATTLE_CONFIG.perfectWindowMs,

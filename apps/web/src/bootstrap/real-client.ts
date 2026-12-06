@@ -45,6 +45,7 @@ export interface RealClientDiagnostics {
 }
 
 export interface RealClientBundle {
+  readonly clockReady: () => Promise<void>;
   readonly controller: DebugBattleController;
   readonly diagnostics: () => RealClientDiagnostics;
   readonly endReason: () => BattleEndReason | null;
@@ -55,6 +56,7 @@ export interface RealClientBundle {
     avatarCoreShape?: "square" | "triangle" | "circle"
   ) => Promise<ActionResult>;
   readonly joinRoomCode: string | null;
+  readonly prepareAudio: () => Promise<boolean>;
   readonly subscribeEffects: (
     listener: (event: import("@morse/application").PresentationEvent) => void
   ) => () => void;
@@ -80,28 +82,52 @@ export function createRealClient(
     () =>
       performance.timeOrigin + performance.now() + (clockModel?.offsetMs ?? 0)
   );
+  let disposed = false;
+  let clockReady: Promise<void> | null = null;
   const probe = async () => {
     const samples: ClockSample[] = [];
     for (let index = 0; index < 3; index += 1) {
+      if (disposed) {
+        return;
+      }
       let lastError = false;
       for (let attempt = 0; attempt < 10; attempt += 1) {
+        if (disposed) {
+          return;
+        }
         try {
           // biome-ignore lint/performance/noAwaitInLoops: 標本の間隔を空ける
           await new Promise((resolve) => setTimeout(resolve, 250));
+          if (disposed) {
+            return;
+          }
           samples.push(await transport.clockProbe());
+          if (disposed) {
+            return;
+          }
           lastError = false;
           break;
         } catch {
           lastError = true;
         }
       }
-      if (lastError) {
+      if (lastError || disposed) {
         return;
       }
     }
-    clockModel = buildClockModel(samples, { nowMs: performance.now() });
+    if (!disposed) {
+      clockModel = buildClockModel(samples, { nowMs: performance.now() });
+    }
   };
-  const clockReady = probe();
+  const startProbe = (): Promise<void> => {
+    if (!clockReady && !disposed) {
+      clockReady = probe();
+    }
+    return clockReady ?? Promise.resolve();
+  };
+  if (role === "host") {
+    void startProbe();
+  }
   const listeners = new Set<() => void>();
   let inputStartClientMs: number | null = null;
   let endReason: BattleEndReason | null = null;
@@ -114,7 +140,7 @@ export function createRealClient(
       hostAudio.update(next);
     }
     if (next.phase === "perform" && lastPhase !== "perform") {
-      inputStartClientMs = performance.now();
+      inputStartClientMs = performance.timeOrigin + performance.now();
     }
     lastPhase = next.phase;
     for (const listener of [...listeners]) {
@@ -137,15 +163,19 @@ export function createRealClient(
     addParticipant: () => false,
     createRoom: () => client.actions.createRoom(),
     dispose: () => {
+      disposed = true;
       hostAudio.stop();
       audio.dispose();
       client.dispose();
     },
     enableAudio: async () => {
-      if ((await audio.prepare()) !== "ready") {
+      if (
+        typeof (globalThis as { window?: unknown }).window !== "undefined" &&
+        (await audio.prepare()) !== "ready"
+      ) {
         return { error: "AUDIO_UNAVAILABLE", ok: false };
       }
-      await clockReady;
+      await startProbe();
       if (!clockModel) {
         return { error: "AUDIO_UNAVAILABLE", ok: false };
       }
@@ -161,16 +191,25 @@ export function createRealClient(
     inputStartClientMs: () => inputStartClientMs,
     joinAll: async () => {
       if (roomCode) {
-        await client.actions.joinRoom(roomCode);
+        const result = await client.actions.joinRoom(roomCode);
+        if (result.ok) {
+          void startProbe();
+        }
       }
     },
-    joinParticipant: () =>
-      roomCode
-        ? client.actions.joinRoom(roomCode)
-        : Promise.resolve({
-            error: "INVALID_PHASE",
-            ok: false,
-          } as ActionResult),
+    joinParticipant: async () => {
+      if (!roomCode) {
+        return {
+          error: "INVALID_PHASE",
+          ok: false,
+        } as ActionResult;
+      }
+      const result = await client.actions.joinRoom(roomCode);
+      if (result.ok) {
+        void startProbe();
+      }
+      return result;
+    },
     participants: [
       { client, name: role === "host" ? "ホスト" : "参加者", ready: false },
     ],
@@ -277,10 +316,15 @@ export function createRealClient(
       return joined;
     }
     const result = await readyParticipantAction();
-    return result.ok ? joined : result;
+    if (result.ok) {
+      void startProbe();
+      return joined;
+    }
+    return result;
   };
 
   return {
+    clockReady: () => clockReady ?? Promise.resolve(),
     controller,
     endReason: () => endReason,
     inputStartClientMs: () => {
@@ -299,6 +343,7 @@ export function createRealClient(
       syncQuality: clockModel?.quality ?? "unknown",
     }),
     joinRoomCode: roomCode,
+    prepareAudio: async () => (await audio.prepare()) === "ready",
     subscribeEffects: (listener) => client.subscribeEffects(listener),
     view: () => client.getSnapshot(),
   };

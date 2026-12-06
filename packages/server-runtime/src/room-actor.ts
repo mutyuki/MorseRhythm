@@ -48,12 +48,14 @@ type Command =
 
 export interface RoomActor {
   readonly beginRound: () => void;
+  readonly clearFinishRequests: () => void;
   readonly connectPlayer: (playerId: PlayerId) => void;
   readonly diagnostics: () => readonly DisconnectRecord[];
   readonly disconnectHost: () => void;
   readonly disconnectPlayer: (playerId: PlayerId) => void;
   readonly finishRequests: () => readonly FinishRequest[];
   readonly hp: () => number;
+  readonly reconnectHost: () => void;
   readonly resolveRound: () => RoundResult | null;
   readonly submit: (playerId: PlayerId, score: number) => void;
 }
@@ -164,6 +166,9 @@ export function createRoomActor(options: RoomActorOptions = {}): RoomActor {
     beginRound: () => {
       roundResolved = false;
     },
+    clearFinishRequests: () => {
+      finishes.length = 0;
+    },
     connectPlayer: (playerId) => {
       roundResolved = false;
       dispatch({ kind: "join", playerId });
@@ -177,6 +182,14 @@ export function createRoomActor(options: RoomActorOptions = {}): RoomActor {
     },
     finishRequests: () => [...finishes],
     hp: () => hp,
+    reconnectHost: () => {
+      hostDisconnected = false;
+      for (let index = finishes.length - 1; index >= 0; index -= 1) {
+        if (finishes[index]?.reason === "host_disconnected") {
+          finishes.splice(index, 1);
+        }
+      }
+    },
     resolveRound: () => dispatch({ kind: "resolve" }),
     submit: (playerId, score) => {
       dispatch({ kind: "submit", playerId, score });
