@@ -28,11 +28,14 @@ export interface OscillatorNodeLike extends AudioNodeLike {
 
 /** oscillator / gain だけを使う AudioContext の最小形。 */
 export interface AudioContextLike {
+  addEventListener?: (type: string, listener: () => void) => void;
   close: () => Promise<void>;
   createGain: () => GainNodeLike;
   createOscillator: () => OscillatorNodeLike;
   readonly currentTime: number;
   readonly destination: AudioDestinationNodeLike;
+  onstatechange?: (() => void) | null;
+  removeEventListener?: (type: string, listener: () => void) => void;
   resume: () => Promise<void>;
   readonly state: string;
 }
@@ -45,6 +48,25 @@ export interface AccompanimentRenderer {
   readonly stop: () => void;
 }
 
+interface TrackedNodePair {
+  readonly gain: GainNodeLike;
+  readonly oscillator: OscillatorNodeLike;
+}
+
+function disconnectPair(pair: TrackedNodePair): void {
+  pair.oscillator.onended = null;
+  try {
+    pair.oscillator.disconnect();
+  } catch {
+    // 既に切断済みのノードは無視する。
+  }
+  try {
+    pair.gain.disconnect();
+  } catch {
+    // 既に切断済みのノードは無視する。
+  }
+}
+
 /**
  * soundMap の役割IDを合成クリックへ対応させるレンダラー。
  * 予約したノードを保持し、stop/dispose で切断して残響を残さない。
@@ -52,16 +74,17 @@ export interface AccompanimentRenderer {
 export function createOscillatorRenderer(
   context: AudioContextLike
 ): AccompanimentRenderer {
-  const nodes: OscillatorNodeLike[] = [];
+  const nodes: TrackedNodePair[] = [];
 
   const stopNodes = () => {
-    for (const oscillator of nodes.splice(0)) {
+    for (const pair of nodes.splice(0)) {
+      pair.oscillator.onended = null;
       try {
-        oscillator.stop(0);
+        pair.oscillator.stop(0);
       } catch {
         // 既に停止済みのノードは無視する。
       }
-      oscillator.disconnect();
+      disconnectPair(pair);
     }
   };
 
@@ -106,17 +129,17 @@ export function createOscillatorRenderer(
       }
       oscillator.connect(gain);
       gain.connect(context.destination);
+      const pair: TrackedNodePair = { gain, oscillator };
       oscillator.start(startAt);
       oscillator.stop(endAt);
       oscillator.onended = () => {
-        const index = nodes.indexOf(oscillator);
+        const index = nodes.indexOf(pair);
         if (index >= 0) {
           nodes.splice(index, 1);
         }
-        oscillator.disconnect();
-        gain.disconnect();
+        disconnectPair(pair);
       };
-      nodes.push(oscillator);
+      nodes.push(pair);
     },
     stop: stopNodes,
   };

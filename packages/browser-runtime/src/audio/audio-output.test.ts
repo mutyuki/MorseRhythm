@@ -457,4 +457,111 @@ describe("音声出力", () => {
     };
     expect(() => output.playSfx("victory")).not.toThrow();
   });
+
+  it("addEventListener経由のstatechangeでsuspended/interruptedをonFault通知し、disposeで解除する", async () => {
+    const listeners = new Map<string, Set<() => void>>();
+    const context = new FakeContext() as FakeContext & {
+      addEventListener: (type: string, listener: () => void) => void;
+      removeEventListener: (type: string, listener: () => void) => void;
+    };
+    context.addEventListener = (type, listener) => {
+      const bucket = listeners.get(type) ?? new Set<() => void>();
+      bucket.add(listener);
+      listeners.set(type, bucket);
+    };
+    context.removeEventListener = (type, listener) => {
+      listeners.get(type)?.delete(listener);
+    };
+    const emitStateChange = () => {
+      for (const listener of listeners.get("statechange") ?? []) {
+        listener();
+      }
+    };
+
+    const faults: string[] = [];
+    const output = createAudioOutput({
+      contextFactory: () => context,
+      onFault: (fault) => faults.push(fault.code),
+    });
+
+    await output.prepare();
+    expect(listeners.get("statechange")?.size).toBe(1);
+
+    context.state = "suspended";
+    emitStateChange();
+    expect(faults).toEqual(["AUDIO_SUSPENDED"]);
+
+    context.state = "running";
+    emitStateChange();
+
+    context.state = "interrupted";
+    emitStateChange();
+    expect(faults).toEqual(["AUDIO_SUSPENDED", "AUDIO_SUSPENDED"]);
+
+    output.dispose();
+    expect(listeners.get("statechange")?.size).toBe(0);
+    context.state = "suspended";
+    emitStateChange();
+    expect(faults).toEqual(["AUDIO_SUSPENDED", "AUDIO_SUSPENDED"]);
+  });
+
+  it("onstatechangeフォールバックでもsuspended遷移を検知して通知する", async () => {
+    const context = new FakeContext() as FakeContext & {
+      onstatechange: (() => void) | null;
+    };
+    let prevCalled = 0;
+    context.onstatechange = () => {
+      prevCalled += 1;
+    };
+    const faults: string[] = [];
+    const output = createAudioOutput({
+      contextFactory: () => context,
+      onFault: (fault) => faults.push(fault.code),
+    });
+
+    await output.prepare();
+    context.state = "suspended";
+    context.onstatechange?.();
+    expect(prevCalled).toBe(1);
+    expect(faults).toEqual(["AUDIO_SUSPENDED"]);
+
+    output.dispose();
+    context.onstatechange?.();
+    expect(prevCalled).toBe(2);
+    expect(faults).toEqual(["AUDIO_SUSPENDED"]);
+  });
+
+  it("suspended中のschedule/scheduleExampleは非同期resumeを試みて次回予約を復帰させる", async () => {
+    const context = new FakeContext();
+    let resumeCalls = 0;
+    context.resume = () => {
+      resumeCalls += 1;
+      context.state = "running";
+      return Promise.resolve();
+    };
+    const output = createAudioOutput({ contextFactory: () => context });
+    await output.prepare();
+
+    context.state = "suspended";
+    const failed = output.schedule(plan(), {
+      bpm: 120,
+      startsAtAudioSeconds: 10,
+    });
+    expect(failed).toEqual({ error: "AUDIO_UNAVAILABLE", ok: false });
+    expect(resumeCalls).toBe(1);
+
+    await Promise.resolve();
+    expect(output.readiness()).toBe("ready");
+    expect(
+      output.schedule(plan(), { bpm: 120, startsAtAudioSeconds: 10 }).ok
+    ).toBe(true);
+
+    context.state = "interrupted";
+    const exampleFailed = output.scheduleExample(
+      [{ durationUnits: 2, startUnits: 0 }],
+      { bpm: 120, startsAtAudioSeconds: 12 }
+    );
+    expect(exampleFailed).toEqual({ error: "AUDIO_UNAVAILABLE", ok: false });
+    expect(resumeCalls).toBe(2);
+  });
 });

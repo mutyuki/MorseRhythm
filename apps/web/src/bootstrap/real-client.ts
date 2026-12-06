@@ -15,18 +15,64 @@ import {
 import type { DebugBattleController } from "./debug-battle.js";
 import { createHostAudio } from "./host-audio.js";
 
+const CLOCK_PROBE_ATTEMPTS = 10;
+const CLOCK_PROBE_DELAY_MS = 120;
+const CLOCK_PROBE_SAMPLE_COUNT = 5;
+const CLOCK_REFRESH_INTERVAL_MS = 60_000;
+const CLOCK_RETRY_BACKOFF_MS = [2000, 4000, 8000] as const;
+
+export interface TicketRequestError extends Error {
+  readonly status: number;
+}
+
+function readHostSecretFromLocation(): string | null {
+  const search = (
+    globalThis as { readonly location?: { readonly search?: string } }
+  ).location?.search;
+  if (!search) {
+    return null;
+  }
+  const hostKey = new URLSearchParams(search).get("hostKey");
+  if (!hostKey) {
+    return null;
+  }
+  const trimmed = hostKey.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function createTicketError(status: number): TicketRequestError {
+  const error = new Error(`TICKET_FAILED: ${status}`) as Error & {
+    status: number;
+  };
+  error.status = status;
+  return error;
+}
+
+function isSafeClockRefreshPhase(phase: GameView["phase"]): boolean {
+  return phase === "lobby" || phase === "ended";
+}
+
 async function issueTicket(
   origin: string,
   kind: "create_room" | "join"
 ): Promise<{ roomCode?: string; ticket: string }> {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (kind === "create_room") {
+    const hostSecret = readHostSecretFromLocation();
+    if (hostSecret) {
+      headers["x-host-secret"] = hostSecret;
+    }
+  }
   const response = await fetch(`${origin}/tickets`, {
     body: JSON.stringify({ kind }),
-    headers: { "content-type": "application/json" },
+    headers,
     method: "POST",
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    throw new Error("TICKET_FAILED");
+    throw createTicketError(response.status);
   }
   return (await response.json()) as { roomCode?: string; ticket: string };
 }
@@ -101,6 +147,238 @@ function playHostEffectSfx(
   return false;
 }
 
+export interface ClockSyncManager {
+  readonly dispose: () => void;
+  readonly model: () => ClockModel | null;
+  readonly onSnapshot: (view: GameView) => void;
+  readonly ready: () => Promise<void>;
+  readonly startProbe: () => Promise<void>;
+}
+
+/**
+ * 長時間運用でのクロックドリフト再同期と初期同期失敗時のバックオフ再試行を管理する。
+ * 演奏フェーズ中は clockModel を決して書き換えない。
+ */
+export function createClockSyncManager(options: {
+  readonly clockProbe: () => Promise<ClockSample>;
+  readonly getSnapshot: () => Pick<GameView, "connection" | "phase">;
+  readonly onUpdated?: () => void;
+}): ClockSyncManager {
+  let clockModel: ClockModel | null = null;
+  let clockReady: Promise<void> | null = null;
+  let activeProbe: Promise<void> | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let probeDelayTimer: ReturnType<typeof setTimeout> | null = null;
+  let probeDelayResolve: (() => void) | null = null;
+  let retryAttempt = 0;
+  let clockGeneration = 0;
+  let disposed = false;
+
+  const clearRetryTimer = () => {
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  };
+
+  const cancelProbeDelay = () => {
+    if (probeDelayTimer !== null) {
+      clearTimeout(probeDelayTimer);
+      probeDelayTimer = null;
+    }
+    if (probeDelayResolve) {
+      const resolve = probeDelayResolve;
+      probeDelayResolve = null;
+      resolve();
+    }
+  };
+
+  const waitProbeDelay = (ms: number): Promise<void> =>
+    new Promise((resolve) => {
+      probeDelayResolve = resolve;
+      probeDelayTimer = setTimeout(() => {
+        probeDelayTimer = null;
+        probeDelayResolve = null;
+        resolve();
+      }, ms);
+    });
+
+  const canContinueBackgroundRefresh = (): boolean => {
+    const snapshot = options.getSnapshot();
+    return (
+      snapshot.connection === "online" &&
+      isSafeClockRefreshPhase(snapshot.phase)
+    );
+  };
+
+  const canCommitClockModel = (): boolean => {
+    const snapshot = options.getSnapshot();
+    if (snapshot.phase === "perform") {
+      return false;
+    }
+    if (clockModel !== null) {
+      return (
+        snapshot.connection === "online" &&
+        isSafeClockRefreshPhase(snapshot.phase)
+      );
+    }
+    return true;
+  };
+
+  const probeOnce = async (
+    isBackgroundRefresh: boolean
+  ): Promise<ClockSample | null> => {
+    for (let attempt = 0; attempt < CLOCK_PROBE_ATTEMPTS; attempt += 1) {
+      if (
+        disposed ||
+        (isBackgroundRefresh && !canContinueBackgroundRefresh())
+      ) {
+        return null;
+      }
+      try {
+        // biome-ignore lint/performance/noAwaitInLoops: 標本の間隔を空ける
+        await waitProbeDelay(CLOCK_PROBE_DELAY_MS);
+        if (
+          disposed ||
+          (isBackgroundRefresh && !canContinueBackgroundRefresh())
+        ) {
+          return null;
+        }
+        return await options.clockProbe();
+      } catch {
+        if (isBackgroundRefresh) {
+          return null;
+        }
+        // 接続確立前は再試行する
+      }
+    }
+    return null;
+  };
+
+  const scheduleRetry = () => {
+    if (
+      disposed ||
+      clockModel !== null ||
+      retryTimer !== null ||
+      activeProbe !== null
+    ) {
+      return;
+    }
+    if (options.getSnapshot().connection !== "online") {
+      return;
+    }
+    const delayMs =
+      CLOCK_RETRY_BACKOFF_MS[
+        Math.min(retryAttempt, CLOCK_RETRY_BACKOFF_MS.length - 1)
+      ] ?? 8000;
+    retryAttempt += 1;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (disposed || clockModel !== null) {
+        return;
+      }
+      const snapshot = options.getSnapshot();
+      if (snapshot.connection !== "online") {
+        return;
+      }
+      if (snapshot.phase === "perform") {
+        scheduleRetry();
+        return;
+      }
+      void startProbe();
+    }, delayMs);
+  };
+
+  const runProbe = (isBackgroundRefresh: boolean): Promise<void> => {
+    if (disposed) {
+      return Promise.resolve();
+    }
+    if (activeProbe) {
+      return activeProbe;
+    }
+    const task = (async () => {
+      const samples: ClockSample[] = [];
+      for (let index = 0; index < CLOCK_PROBE_SAMPLE_COUNT; index += 1) {
+        // biome-ignore lint/performance/noAwaitInLoops: 標本を順番に取得する
+        const sample = await probeOnce(isBackgroundRefresh);
+        if (!sample || disposed) {
+          return;
+        }
+        samples.push(sample);
+      }
+      if (!disposed && canCommitClockModel()) {
+        clockGeneration += 1;
+        clockModel = buildClockModel(samples, {
+          clockModelId: `clock-${clockGeneration}`,
+          nowMs: performance.now(),
+        });
+        retryAttempt = 0;
+        clearRetryTimer();
+        options.onUpdated?.();
+      }
+    })().finally(() => {
+      activeProbe = null;
+      if (!clockModel) {
+        clockReady = null;
+        scheduleRetry();
+      }
+    });
+    activeProbe = task;
+    return task;
+  };
+
+  const startProbe = (): Promise<void> => {
+    if (disposed) {
+      return Promise.resolve();
+    }
+    if (!clockReady) {
+      clearRetryTimer();
+      clockReady = runProbe(false);
+    }
+    return clockReady;
+  };
+
+  const refreshTimer = setInterval(() => {
+    if (disposed || activeProbe !== null) {
+      return;
+    }
+    const snapshot = options.getSnapshot();
+    if (snapshot.connection !== "online") {
+      return;
+    }
+    if (clockModel === null) {
+      scheduleRetry();
+      return;
+    }
+    if (isSafeClockRefreshPhase(snapshot.phase)) {
+      void runProbe(true);
+    }
+  }, CLOCK_REFRESH_INTERVAL_MS);
+
+  return {
+    dispose: () => {
+      disposed = true;
+      clearInterval(refreshTimer);
+      clearRetryTimer();
+      cancelProbeDelay();
+    },
+    model: () => clockModel,
+    onSnapshot: (view) => {
+      if (
+        !disposed &&
+        view.connection === "online" &&
+        clockModel === null &&
+        activeProbe === null &&
+        retryTimer === null
+      ) {
+        scheduleRetry();
+      }
+    },
+    ready: () => clockReady ?? Promise.resolve(),
+    startProbe,
+  };
+}
+
 /** 実WebSocketのGameClientを仮UIのコントローラー形へ包む。 */
 export function createRealClient(
   role: "host" | "participant",
@@ -113,63 +391,34 @@ export function createRealClient(
     url: wsUrl(origin),
   });
   const client: InMemoryGameClient = createGameClient({ role, transport });
-  const audio = createAudioOutput();
-  let clockModel: ClockModel | null = null;
+  const listeners = new Set<() => void>();
+  const notifyListeners = () => {
+    for (const listener of [...listeners]) {
+      listener();
+    }
+  };
+  let audioFault: string | null = null;
+  const audio = createAudioOutput({
+    onFault: (fault) => {
+      audioFault = fault.code;
+      notifyListeners();
+    },
+  });
+  const clockSync = createClockSyncManager({
+    clockProbe: () => transport.clockProbe(),
+    getSnapshot: () => client.getSnapshot(),
+    onUpdated: notifyListeners,
+  });
   const hostAudio = createHostAudio(
     audio,
     () =>
-      performance.timeOrigin + performance.now() + (clockModel?.offsetMs ?? 0)
+      performance.timeOrigin +
+      performance.now() +
+      (clockSync.model()?.offsetMs ?? 0)
   );
-  let disposed = false;
-  let clockReady: Promise<void> | null = null;
-  const probeOnce = async (): Promise<ClockSample | null> => {
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      if (disposed) {
-        return null;
-      }
-      try {
-        // biome-ignore lint/performance/noAwaitInLoops: 標本の間隔を空ける
-        await new Promise((resolve) => setTimeout(resolve, 120));
-        if (disposed) {
-          return null;
-        }
-        return await transport.clockProbe();
-      } catch {
-        // 接続確立前は再試行する
-      }
-    }
-    return null;
-  };
-  const probe = async () => {
-    try {
-      const samples: ClockSample[] = [];
-      for (let index = 0; index < 5; index += 1) {
-        // biome-ignore lint/performance/noAwaitInLoops: 標本を順番に取得する
-        const sample = await probeOnce();
-        if (!sample || disposed) {
-          return;
-        }
-        samples.push(sample);
-      }
-      if (!disposed) {
-        clockModel = buildClockModel(samples, { nowMs: performance.now() });
-      }
-    } finally {
-      if (!clockModel) {
-        clockReady = null;
-      }
-    }
-  };
-  const startProbe = (): Promise<void> => {
-    if (!(clockReady || disposed)) {
-      clockReady = probe();
-    }
-    return clockReady ?? Promise.resolve();
-  };
   if (role === "host") {
-    void startProbe();
+    void clockSync.startProbe();
   }
-  const listeners = new Set<() => void>();
   let inputStartClientMs: number | null = null;
   let endReason: BattleEndReason | null = null;
   let lastPhase: string | null = null;
@@ -177,6 +426,7 @@ export function createRealClient(
   let ready = false;
 
   client.subscribe((next) => {
+    clockSync.onSnapshot(next);
     if (role === "host") {
       hostAudio.update(next);
     }
@@ -184,18 +434,14 @@ export function createRealClient(
       inputStartClientMs = performance.timeOrigin + performance.now();
     }
     lastPhase = next.phase;
-    for (const listener of [...listeners]) {
-      listener();
-    }
+    notifyListeners();
   });
 
   const readyParticipantAction = async () => {
     const result = await client.actions.ready();
     if (result.ok) {
       ready = true;
-      for (const listener of [...listeners]) {
-        listener();
-      }
+      notifyListeners();
     }
     return result;
   };
@@ -204,28 +450,27 @@ export function createRealClient(
     addParticipant: () => false,
     createRoom: () => client.actions.createRoom(),
     dispose: () => {
-      disposed = true;
+      clockSync.dispose();
       hostAudio.stop();
       audio.dispose();
       client.dispose();
     },
     enableAudio: async () => {
-      if (
-        typeof (globalThis as { window?: unknown }).window !== "undefined" &&
-        (await audio.prepare()) !== "ready"
-      ) {
-        return { error: "AUDIO_UNAVAILABLE", ok: false };
+      if (typeof (globalThis as { window?: unknown }).window !== "undefined") {
+        const readiness = await audio.prepare();
+        if (readiness !== "ready") {
+          return { error: "AUDIO_UNAVAILABLE", ok: false };
+        }
+        audioFault = null;
       }
-      await startProbe();
-      if (!clockModel) {
+      await clockSync.startProbe();
+      if (!clockSync.model()) {
         return { error: "AUDIO_UNAVAILABLE", ok: false };
       }
       const result = await client.actions.enableHostAudio();
       if (result.ok) {
         audioEnabled = true;
-        for (const listener of [...listeners]) {
-          listener();
-        }
+        notifyListeners();
       }
       return result;
     },
@@ -234,7 +479,7 @@ export function createRealClient(
       if (roomCode) {
         const result = await client.actions.joinRoom(roomCode);
         if (result.ok) {
-          void startProbe();
+          void clockSync.startProbe();
         }
       }
     },
@@ -247,7 +492,7 @@ export function createRealClient(
       }
       const result = await client.actions.joinRoom(roomCode);
       if (result.ok) {
-        void startProbe();
+        void clockSync.startProbe();
       }
       return result;
     },
@@ -269,7 +514,7 @@ export function createRealClient(
       const [self] = view.players;
       return {
         audioEnabled,
-        audioFault: null,
+        audioFault: audio.readiness() === "ready" ? null : audioFault,
         host: view,
         inputStartClientMs,
         participants:
@@ -321,9 +566,7 @@ export function createRealClient(
       hostAudio.stop();
       endReason =
         (event as { readonly reason?: BattleEndReason }).reason ?? null;
-      for (const listener of [...listeners]) {
-        listener();
-      }
+      notifyListeners();
       return;
     }
     if (role === "host" && playHostEffectSfx(audio.playSfx, type, event)) {
@@ -361,33 +604,46 @@ export function createRealClient(
     }
     const result = await readyParticipantAction();
     if (result.ok) {
-      void startProbe();
+      void clockSync.startProbe();
       return joined;
     }
     return result;
   };
 
   return {
-    clockReady: () => clockReady ?? Promise.resolve(),
+    clockReady: () => clockSync.ready(),
     controller,
     endReason: () => endReason,
     inputStartClientMs: () => {
       const view = client.getSnapshot();
-      if (!(clockModel && view.round)) {
+      const currentClock = clockSync.model();
+      if (!(currentClock && view.round)) {
         return inputStartClientMs;
       }
-      return view.round.inputWindow.startsAtServerMonoMs - clockModel.offsetMs;
+      return (
+        view.round.inputWindow.startsAtServerMonoMs - currentClock.offsetMs
+      );
     },
     joinAs,
-    diagnostics: () => ({
-      clockOffsetMs: clockModel?.offsetMs ?? null,
-      rttMs: clockModel ? clockModel.uncertaintyMs * 2 : null,
-      submitDeadlineServerMonoMs:
-        client.getSnapshot().timing.phaseEndsAtServerMonoMs,
-      syncQuality: clockModel?.quality ?? "unknown",
-    }),
+    diagnostics: () => {
+      const currentClock = clockSync.model();
+      return {
+        clockOffsetMs: currentClock?.offsetMs ?? null,
+        rttMs: currentClock ? currentClock.uncertaintyMs * 2 : null,
+        submitDeadlineServerMonoMs:
+          client.getSnapshot().timing.phaseEndsAtServerMonoMs,
+        syncQuality: currentClock?.quality ?? "unknown",
+      };
+    },
     joinRoomCode: roomCode,
-    prepareAudio: async () => (await audio.prepare()) === "ready",
+    prepareAudio: async () => {
+      const readiness = await audio.prepare();
+      if (readiness === "ready") {
+        audioFault = null;
+        return true;
+      }
+      return false;
+    },
     subscribeEffects: (listener) => client.subscribeEffects(listener),
     view: () => client.getSnapshot(),
   };

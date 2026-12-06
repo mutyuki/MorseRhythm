@@ -83,6 +83,8 @@ export function createHostAudio(audio: AudioOutput, serverNow: () => number) {
   let origin: { audioSeconds: number; serverMs: number } | null = null;
   let activeRound: ActiveRoundTiming | null = null;
   let lastPhase: GameView["phase"] | null = null;
+  let beat = 0;
+  let beatSeconds = 0;
   const scheduledRounds = new Set<string>();
 
   const stop = () => {
@@ -92,6 +94,8 @@ export function createHostAudio(audio: AudioOutput, serverNow: () => number) {
     timer = null;
     origin = null;
     activeRound = null;
+    beat = 0;
+    beatSeconds = 0;
     scheduledRounds.clear();
     audio.stop();
   };
@@ -100,12 +104,12 @@ export function createHostAudio(audio: AudioOutput, serverNow: () => number) {
     if (!origin) {
       return;
     }
+    const now = audio.audioTimeSeconds();
     const expectedOriginAudio =
-      audio.audioTimeSeconds() +
-      (origin.serverMs - serverNow()) / 1000 -
-      readAudioOffsetSeconds();
+      now + (origin.serverMs - serverNow()) / 1000 - readAudioOffsetSeconds();
     const drift = expectedOriginAudio - origin.audioSeconds;
     if (Math.abs(drift) > DRIFT_REANCHOR_SECONDS) {
+      audio.stop();
       origin = {
         audioSeconds: expectedOriginAudio,
         serverMs: origin.serverMs,
@@ -116,6 +120,12 @@ export function createHostAudio(audio: AudioOutput, serverNow: () => number) {
           exampleStart: activeRound.exampleStart + drift,
           performStart: activeRound.performStart + drift,
         };
+      }
+      if (beatSeconds > 0) {
+        beat = Math.max(
+          0,
+          Math.ceil((now - origin.audioSeconds) / beatSeconds)
+        );
       }
     }
   };
@@ -151,9 +161,12 @@ export function createHostAudio(audio: AudioOutput, serverNow: () => number) {
       if (
         !(round?.example && view.roundId) ||
         view.phase === "lobby" ||
-        view.phase === "ended" ||
-        audio.readiness() !== "ready"
+        view.phase === "ended"
       ) {
+        return;
+      }
+      if (audio.readiness() !== "ready") {
+        void audio.prepare().catch(() => undefined);
         return;
       }
       const key = `${view.battleId}:${view.epoch}:${view.roundId}`;
@@ -192,8 +205,8 @@ export function createHostAudio(audio: AudioOutput, serverNow: () => number) {
       };
 
       if (isNewOrigin) {
-        const beatSeconds = 60 / round.bpm;
-        let beat = 0;
+        beatSeconds = 60 / round.bpm;
+        beat = 0;
         const pump = () => {
           reanchorIfDrifted();
           if (!origin) {
@@ -211,7 +224,7 @@ export function createHostAudio(audio: AudioOutput, serverNow: () => number) {
               beatSeconds,
               activeRound
             );
-            audio.schedule(
+            const scheduled = audio.schedule(
               {
                 ...round.accompaniment,
                 bars: 1,
@@ -222,6 +235,9 @@ export function createHostAudio(audio: AudioOutput, serverNow: () => number) {
                 startsAtAudioSeconds: beatTime,
               }
             );
+            if (!scheduled.ok) {
+              break;
+            }
             beat += 1;
           }
         };

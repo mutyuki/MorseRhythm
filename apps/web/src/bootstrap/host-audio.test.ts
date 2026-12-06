@@ -158,7 +158,7 @@ describe("戦闘を通した拍の予約", () => {
     clampedLow.host.stop();
   });
 
-  it("0.25秒を超えるドリフトを検知するとoriginを再アンカーする", () => {
+  it("0.25秒を超えるドリフトを検知するとaudio.stop()後に再アンカーし、旧先読み拍と二重鳴りしない", () => {
     vi.useFakeTimers();
     let audioDriftSeconds = 0;
     const audio: AudioOutput = {
@@ -176,11 +176,77 @@ describe("戦闘を通した拍の予約", () => {
     const host = createHostAudio(audio, () => Date.now());
     host.commit(view(), 1500);
     vi.advanceTimersByTime(1000);
+    expect(audio.stop).not.toHaveBeenCalled();
+
     audioDriftSeconds = 0.4;
     host.commit(view(13_500, "round-2"), 13_500);
+    expect(audio.stop).toHaveBeenCalledOnce();
     expect(
       vi.mocked(audio.scheduleExample).mock.calls[1]?.[1].startsAtAudioSeconds
     ).toBeCloseTo(15.9);
+
+    // 再アンカー後のpumpでは新しいorigin上の将来拍だけが500ms間隔で予約される。
+    vi.mocked(audio.schedule).mockClear();
+    vi.advanceTimersByTime(1500);
+    const postReanchorTimes = vi
+      .mocked(audio.schedule)
+      .mock.calls.map(([, options]) => options.startsAtAudioSeconds);
+    expect(postReanchorTimes.length).toBeGreaterThanOrEqual(3);
+    expect(postReanchorTimes[0]).toBeGreaterThanOrEqual(2.4);
+    for (let index = 1; index < postReanchorTimes.length; index += 1) {
+      expect(
+        (postReanchorTimes[index] ?? 0) - (postReanchorTimes[index - 1] ?? 0)
+      ).toBeCloseTo(0.5);
+    }
+    host.stop();
+  });
+
+  it("pump中の負方向ドリフト再アンカーでもaudio.stop()してから将来拍へ進める", () => {
+    vi.useFakeTimers();
+    let audioDriftSeconds = 0;
+    const audio: AudioOutput = {
+      activeNodeCount: () => 0,
+      audioTimeSeconds: () => Date.now() / 1000 + audioDriftSeconds,
+      dispose: vi.fn(),
+      prepare: async () => "ready",
+      readiness: () => "ready",
+      schedule: vi.fn(() => ({ ok: true as const })),
+      scheduledCount: () => 0,
+      scheduleExample: vi.fn(() => ({ ok: true as const })),
+      stop: vi.fn(),
+    };
+    vi.setSystemTime(1000);
+    const host = createHostAudio(audio, () => Date.now());
+    host.commit(view(), 1500);
+    vi.advanceTimersByTime(1100);
+
+    // 音声時計が遅れた（負方向ドリフト）状態でpumpが走る。
+    vi.mocked(audio.schedule).mockClear();
+    audioDriftSeconds = -0.35;
+    vi.advanceTimersByTime(25);
+    expect(audio.stop).toHaveBeenCalledOnce();
+
+    const rescheduled = vi
+      .mocked(audio.schedule)
+      .mock.calls.map(([, options]) => options.startsAtAudioSeconds);
+    const nowAfterTick = audio.audioTimeSeconds();
+    expect(rescheduled.length).toBeGreaterThan(0);
+    expect(rescheduled.every((at) => at >= nowAfterTick - 0.001)).toBe(true);
+    host.stop();
+  });
+
+  it("commit時にaudioがsuspendedならprepare()を起動して自動復帰を促す", () => {
+    const { audio, host } = setup();
+    const prepareSpy = vi.spyOn(audio, "prepare");
+    vi.spyOn(audio, "readiness").mockReturnValueOnce("suspended");
+
+    host.commit(view(), 1500);
+    expect(prepareSpy).toHaveBeenCalledOnce();
+    expect(audio.scheduleExample).not.toHaveBeenCalled();
+
+    // 復帰後の再commitで同じ問題が予約される。
+    host.commit(view(), 1500);
+    expect(audio.scheduleExample).toHaveBeenCalledOnce();
     host.stop();
   });
 
