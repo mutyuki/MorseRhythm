@@ -5,7 +5,9 @@
   import { connectRealClient } from "../bootstrap/real-client.js";
   import PlayerShape from "../ui/PlayerShape.svelte";
   import {
+    canPreArm,
     canPress,
+    isInAppBrowser,
     resultText,
     waitReasonOf,
     waitSubtext,
@@ -64,6 +66,7 @@
   let joining = $state(false);
   let joined = $state(false);
   let pressed = $state(false);
+  let holdKind = $state<"dot" | "dash">("dot");
   let notes = $state<{ durationMs: number; startMs: number }[]>([]);
   let pressStart = 0;
   let stop: (() => void) | null = null;
@@ -73,13 +76,21 @@
   let lastScore = $state<number | null>(null);
   let submitError = $state<string | null>(null);
   let submitted = $state(false);
+  let preArmedRound = $state<string | null>(null);
+  let inAppBrowser = $state(false);
+  let inAppWarningDismissed = $state(false);
+  let clockReadyTick = $state(0);
   let currentRound = "";
   let scheduledTimerRound = "";
+  let scheduledPreArmRound = "";
   let submittedNotesLen = 0;
+  let attemptedNotesLen = 0;
   let flushedCollectRound = "";
   let activePointer: number | null = null;
   let keyboardPressed = false;
   let w1Timer: ReturnType<typeof setTimeout> | null = null;
+  let preArmTimer: ReturnType<typeof setTimeout> | null = null;
+  let holdTimer: ReturnType<typeof setTimeout> | null = null;
   let scoreTimer: ReturnType<typeof setTimeout> | null = null;
   let wakeLock: WakeLockSentinel | null = null;
 
@@ -90,7 +101,17 @@
     view ? waitReasonOf(view, hostDisconnected) : "reconnecting"
   );
   const subtext = $derived(waitSubtext(view, reason));
-  const pressable = $derived(view ? canPress(view) : false);
+  const roundKey = $derived(
+    view?.battleId && view?.roundId ? `${view.battleId}:${view.roundId}` : ""
+  );
+  const pressable = $derived(
+    view
+      ? canPress(view) || (canPreArm(view) && preArmedRound === roundKey)
+      : false
+  );
+  const dashThresholdMs = $derived(
+    2 * (60_000 / (view?.round?.bpm ?? 120) / 4)
+  );
 
   async function acquireWakeLock() {
     if (
@@ -132,11 +153,27 @@
     }
   }
 
+  function clearPreArmTimer() {
+    if (preArmTimer) {
+      clearTimeout(preArmTimer);
+      preArmTimer = null;
+    }
+  }
+
+  function clearHoldTimer() {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+  }
+
   function clearTimers() {
     if (w1Timer) {
       clearTimeout(w1Timer);
       w1Timer = null;
     }
+    clearPreArmTimer();
+    clearHoldTimer();
     if (scoreTimer) {
       clearTimeout(scoreTimer);
       scoreTimer = null;
@@ -149,17 +186,24 @@
     lastScore = null;
     submitError = null;
     pressed = false;
+    holdKind = "dot";
     activePointer = null;
     keyboardPressed = false;
     notes = [];
     submitted = false;
+    preArmedRound = null;
     currentRound = "";
     scheduledTimerRound = "";
+    scheduledPreArmRound = "";
     submittedNotesLen = 0;
+    attemptedNotesLen = 0;
     flushedCollectRound = "";
   }
 
   onMount(() => {
+    if (typeof navigator !== "undefined" && isInAppBrowser(navigator.userAgent)) {
+      inAppBrowser = true;
+    }
     const leave = () => {
       releaseWakeLock();
       bundle?.controller.dispose();
@@ -230,6 +274,73 @@
   });
 
   $effect(() => {
+    if (
+      view &&
+      (view.phase === "count_in" ||
+        view.phase === "example" ||
+        view.phase === "perform") &&
+      roundKey !== "" &&
+      roundKey !== currentRound
+    ) {
+      currentRound = roundKey;
+      scheduledTimerRound = "";
+      scheduledPreArmRound = "";
+      submittedNotesLen = 0;
+      attemptedNotesLen = 0;
+      notes = [];
+      pressed = false;
+      holdKind = "dot";
+      clearHoldTimer();
+      activePointer = null;
+      keyboardPressed = false;
+      submitted = false;
+      submitError = null;
+      preArmedRound = null;
+      clearPreArmTimer();
+    }
+  });
+
+  $effect(() => {
+    void clockReadyTick;
+    if (bundle && view && canPreArm(view) && roundKey !== "") {
+      if (
+        bundle.diagnostics().clockOffsetMs !== null &&
+        preArmedRound !== roundKey &&
+        scheduledPreArmRound !== roundKey
+      ) {
+        const inputStart = bundle.inputStartClientMs();
+        if (inputStart !== null) {
+          scheduledPreArmRound = roundKey;
+          const targetRound = roundKey;
+          const clientNow = performance.timeOrigin + performance.now();
+          const delay = Math.max(0, inputStart - 300 - clientNow);
+          clearPreArmTimer();
+          preArmTimer = setTimeout(() => {
+            preArmTimer = null;
+            if (
+              view &&
+              canPreArm(view) &&
+              `${view.battleId}:${view.roundId}` === targetRound
+            ) {
+              clearScoreOverlay();
+              preArmedRound = targetRound;
+            }
+          }, delay);
+        }
+      }
+    } else {
+      clearPreArmTimer();
+      scheduledPreArmRound = "";
+      if (preArmedRound !== null) {
+        preArmedRound = null;
+      }
+    }
+  });
+
+  $effect(() => {
+    if (!pressable && pressed && view?.phase !== "collect") {
+      cancel();
+    }
     if (view?.phase === "collect" && !submitted && (notes.length > 0 || pressed)) {
       const collectKey = `${view.battleId}:${view.roundId}`;
       if (flushedCollectRound !== collectKey) {
@@ -244,18 +355,11 @@
       }
       return;
     }
-    const roundKey = `${view.battleId}:${view.roundId}`;
-    if (roundKey !== currentRound) {
-      currentRound = roundKey;
-      scheduledTimerRound = "";
-      submittedNotesLen = 0;
-      notes = [];
-      pressed = false;
-      activePointer = null;
-      keyboardPressed = false;
-      submitted = false;
-      submitError = null;
+    if (scoreOverlay) {
       clearScoreOverlay();
+    }
+    if (canPress(view) && !submitted && notes.length > attemptedNotesLen) {
+      submit();
     }
     if (scheduledTimerRound === roundKey) {
       return;
@@ -308,6 +412,11 @@
         return false;
       }
       bundle = connected;
+      void connected.clockReady().then(() => {
+        if (bundle === connected) {
+          clockReadyTick += 1;
+        }
+      });
       const initialView = connected.view();
       view = initialView;
       if (initialView.phase !== "ended") {
@@ -412,24 +521,43 @@
     };
   }
 
-  function submit() {
-    if (!bundle || notes.length === 0 || submitted) {
+  function submit(allowCollect = false) {
+    const canSend = Boolean(
+      view &&
+        (canPress(view) ||
+          (allowCollect &&
+            view.phase === "collect" &&
+            view.availability.submitAttempt))
+    );
+    if (!bundle || !canSend || notes.length === 0 || submitted) {
       return;
     }
     submitted = true;
     const sentNotes = notes;
+    attemptedNotesLen = Math.max(attemptedNotesLen, sentNotes.length);
     void bundle.controller.submitReal(0, sentNotes).then((result) => {
       submitted = false;
       submitError = result.ok ? null : result.error;
       if (result.ok) {
         submittedNotesLen = Math.max(submittedNotesLen, sentNotes.length);
       }
-      if (result.ok && sentNotes !== notes && pressable) submit();
+      if (result.ok && sentNotes !== notes && view && canPress(view)) submit();
     });
   }
 
   function startPress() {
     pressed = true;
+    holdKind = "dot";
+    clearHoldTimer();
+    holdTimer = setTimeout(() => {
+      holdTimer = null;
+      if (pressed) {
+        holdKind = "dash";
+        try {
+          navigator.vibrate?.(18);
+        } catch {}
+      }
+    }, dashThresholdMs);
     pressStart = performance.timeOrigin + performance.now();
     try {
       navigator.vibrate?.(15);
@@ -441,6 +569,8 @@
       return;
     }
     pressed = false;
+    clearHoldTimer();
+    holdKind = "dot";
     const base = bundle?.inputStartClientMs() ?? pressStart;
     const inputWindow = view?.round?.inputWindow;
     const deadline = inputWindow
@@ -478,6 +608,8 @@
 
   function cancel() {
     pressed = false;
+    clearHoldTimer();
+    holdKind = "dot";
     activePointer = null;
     keyboardPressed = false;
   }
@@ -486,6 +618,8 @@
     let addedHeld = false;
     if (pressed) {
       pressed = false;
+      clearHoldTimer();
+      holdKind = "dot";
       activePointer = null;
       keyboardPressed = false;
       addedHeld = true;
@@ -502,7 +636,7 @@
       ];
     }
     if (addedHeld || notes.length > submittedNotesLen) {
-      submit();
+      submit(true);
     }
   }
 </script>
@@ -512,6 +646,21 @@
 <main class="phone" class:joined>
   {#if !joined}
     <form class="register" onsubmit={(e) => { e.preventDefault(); void join(); }}>
+      {#if inAppBrowser && !inAppWarningDismissed}
+        <div class="inapp-banner" role="alert">
+          <p class="inapp-text">
+            アプリ内ブラウザでは反応が途切れることがあります。右上のメニューから Safari / Chrome で開いてください
+          </p>
+          <button
+            aria-label="警告を閉じる"
+            class="inapp-close"
+            onclick={() => (inAppWarningDismissed = true)}
+            type="button"
+          >
+            ×
+          </button>
+        </div>
+      {/if}
       <h1>MorseRhythm</h1>
       <label class="outline" for="name">ニックネーム</label>
       <input
@@ -571,14 +720,22 @@
         <button
           type="button"
           class:pressed
+          class:dash={pressed && holdKind === "dash"}
           class="press-face"
           onpointerdown={down}
           onpointerup={up}
           onpointercancel={cancel}
           onlostpointercapture={cancel}
           onblur={cancel}
+          oncontextmenu={(e) => e.preventDefault()}
         >
-          <span class="press-square">押す</span>
+          <span class="press-square">
+            {#if pressed}
+              <span class="hold-label">{holdKind === "dash" ? "━━ ツー" : "● トン"}</span>
+            {:else}
+              いま押す！
+            {/if}
+          </span>
         </button>
       {:else if scoreOverlay}
         <p class="score">{lastScore ?? "—"}</p>
@@ -594,6 +751,9 @@
             <p class="big">{waitText(reason)}</p>
             {#if subtext}
               <p class="subtext">{subtext}</p>
+            {/if}
+            {#if reason === "wait" || reason === "rematch" || reason === "pending"}
+              <p class="morse-legend">● トン（短押し）　━━ ツー（長押し）</p>
             {/if}
             {#if reason === "reconnecting"}
               <button class="reconnect" disabled={joining} onclick={reconnect} type="button">
@@ -626,7 +786,11 @@
     max-width: 480px;
     height: 100dvh;
     margin: 0 auto;
-    padding: max(12px, env(safe-area-inset-top)) 20px max(12px, env(safe-area-inset-bottom));
+    padding:
+      max(12px, env(safe-area-inset-top))
+      max(20px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom))
+      max(20px, env(safe-area-inset-left));
     overflow-y: auto;
     background: var(--mr-bg);
     color: var(--mr-ink);
@@ -663,8 +827,41 @@
     -webkit-user-select: auto;
   }
   .register > * { flex-shrink: 0; }
+  .inapp-banner {
+    box-sizing: border-box;
+    width: min(330px, 100%);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 2px solid var(--mr-hit);
+    background: var(--mr-bg);
+    color: var(--mr-ink);
+  }
+  .inapp-text {
+    margin: 0;
+    flex: 1;
+    font-size: 12px;
+    line-height: 1.45;
+    text-align: left;
+  }
+  .inapp-close {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--mr-ink);
+    background: transparent;
+    color: var(--mr-ink);
+    font: inherit;
+    font-size: 16px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
   .shape-label { margin: 0; font-size: 20px; }
-  h1 { margin: 0 0 1vh; font-size: 1.6rem; }
+  h1 { margin: 0 0 1dvh; font-size: 1.6rem; }
   .outline {
     font-size: 28px;
     color: var(--mr-bg);
@@ -752,14 +949,14 @@
     -webkit-tap-highlight-color: transparent;
   }
   .press-square {
-    width: min(88vw, 46vh);
-    height: min(88vw, 46vh);
-    min-height: 40vh;
+    width: min(88vw, 46dvh);
+    height: min(88vw, 46dvh);
+    min-height: 40dvh;
     background: var(--mr-enemy);
     color: var(--mr-ink);
     display: grid;
     place-items: center;
-    font-size: 40px;
+    font-size: clamp(28px, 9.5vw, 40px);
     pointer-events: none;
     transition: transform 40ms ease-out;
   }
@@ -768,9 +965,19 @@
     color: var(--mr-bg);
     transform: scale(0.96);
   }
+  .press-face.dash .press-square {
+    outline: 4px solid var(--mr-ink);
+    transform: scale(0.93);
+  }
+  .hold-label {
+    font-size: clamp(28px, 9.5vw, 44px);
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
   .wait {
-    width: min(72vw, 38vh);
-    min-height: min(72vw, 38vh);
+    width: min(84vw, 44dvh);
+    min-height: min(72vw, 38dvh);
     background: var(--mr-wait);
     color: var(--mr-bg);
     display: grid;
@@ -778,7 +985,7 @@
     align-content: center;
     gap: 12px;
     text-align: center;
-    padding: 16px;
+    padding: 16px 10px;
     box-sizing: border-box;
   }
   .wait p { margin: 0; }
@@ -790,6 +997,15 @@
   .wait .subtext {
     font-size: 1rem;
     color: var(--mr-bg);
+  }
+  .wait .morse-legend {
+    font-size: clamp(10.5px, 3vw, 13px);
+    line-height: 1.4;
+    color: var(--mr-bg);
+    opacity: 0.85;
+    white-space: nowrap;
+    padding-top: 6px;
+    border-top: 1px solid rgba(0, 0, 0, 0.2);
   }
   .wait .total-score {
     font-size: 1.5rem;
