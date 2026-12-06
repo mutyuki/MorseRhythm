@@ -35,17 +35,49 @@ interface TicketResponse {
   readonly ticket: string;
 }
 
+function readHostSecretFromLocation(): string | null {
+  const search = (
+    globalThis as { readonly location?: { readonly search?: string } }
+  ).location?.search;
+  if (!search) {
+    return null;
+  }
+  const hostKey = new URLSearchParams(search).get("hostKey");
+  if (!hostKey) {
+    return null;
+  }
+  const trimmed = hostKey.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function createTicketError(status: number): Error & { status: number } {
+  const error = new Error(`TICKET_FAILED: ${status}`) as Error & {
+    status: number;
+  };
+  error.status = status;
+  return error;
+}
+
 async function issueTicket(
   origin: string,
   kind: "create_room" | "join"
 ): Promise<TicketResponse> {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (kind === "create_room") {
+    const hostSecret = readHostSecretFromLocation();
+    if (hostSecret) {
+      headers["x-host-secret"] = hostSecret;
+    }
+  }
   const response = await fetch(`${origin}/tickets`, {
     body: JSON.stringify({ kind }),
-    headers: { "content-type": "application/json" },
+    headers,
     method: "POST",
   });
   if (!response.ok) {
-    throw new Error("TICKET_FAILED");
+    throw createTicketError(response.status);
   }
   return (await response.json()) as TicketResponse;
 }
@@ -93,8 +125,15 @@ export function createRealRoomSession(): RealRoomSession {
           roomCode: ticket.roomCode ?? "",
           roomId: ticket.roomId ?? "",
         };
-      } catch {
-        state = { kind: "error", code: "CONNECTION_FAILED" };
+      } catch (error) {
+        const status =
+          error && typeof error === "object" && "status" in error
+            ? (error as { readonly status?: unknown }).status
+            : undefined;
+        state = {
+          code: status === 403 ? "FORBIDDEN" : "CONNECTION_FAILED",
+          kind: "error",
+        };
       }
       notify();
     },
@@ -112,8 +151,15 @@ export function createRealRoomSession(): RealRoomSession {
         requestId += 1;
         transport?.send({ requestId, roomCode, type: "join_room" });
         state = { kind: "joined", roomCode };
-      } catch {
-        state = { kind: "error", code: "CONNECTION_FAILED" };
+      } catch (error) {
+        const status =
+          error && typeof error === "object" && "status" in error
+            ? (error as { readonly status?: unknown }).status
+            : undefined;
+        state = {
+          code: status === 403 ? "FORBIDDEN" : "CONNECTION_FAILED",
+          kind: "error",
+        };
       }
       notify();
     },

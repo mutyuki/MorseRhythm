@@ -172,8 +172,13 @@ function scheduleSfxTone(
   oscillator.connect(gain);
   gain.connect(context.destination);
   oscillator.onended = () => {
+    oscillator.onended = null;
     try {
       oscillator.disconnect();
+    } catch {
+      // 既に切断済みのノードは無視する。
+    }
+    try {
       gain.disconnect();
     } catch {
       // 既に切断済みのノードは無視する。
@@ -194,6 +199,36 @@ function defaultContextFactory(): AudioContextLike {
   return new Ctor() as AudioContextLike;
 }
 
+function attachStateChangeListener(
+  target: AudioContextLike,
+  listener: () => void
+): () => void {
+  if (typeof target.addEventListener === "function") {
+    target.addEventListener("statechange", listener);
+    return () => {
+      target.removeEventListener?.("statechange", listener);
+    };
+  }
+  if ("onstatechange" in target) {
+    const previous = target.onstatechange ?? null;
+    const wrapped = () => {
+      previous?.();
+      listener();
+    };
+    target.onstatechange = wrapped;
+    return () => {
+      if (target.onstatechange === wrapped) {
+        target.onstatechange = previous;
+      }
+    };
+  }
+  return () => undefined;
+}
+
+function isSuspendedState(state: string): boolean {
+  return state === "suspended" || state === "interrupted";
+}
+
 /**
  * ホスト音声の実装。prepare で AudioContext を再開し、伴奏計画の拍を
  * 音声時計の将来時刻へ予約する。参加者の入力音はここでは鳴らさない。
@@ -205,7 +240,9 @@ export function createAudioOutput(
   const soundMap = options.soundMap ?? DEFAULT_SOUND_MAP;
   let context: AudioContextLike | null = null;
   let renderer: AccompanimentRenderer | null = null;
+  let detachStateListener: (() => void) | null = null;
   let faulted = false;
+  let resuming = false;
   let scheduled = 0;
 
   const notifyFault = (fault: AudioRuntimeFault) => {
@@ -216,10 +253,52 @@ export function createAudioOutput(
     options.onFault?.(fault);
   };
 
+  const handleStateChange = () => {
+    const active = context;
+    if (!active) {
+      return;
+    }
+    if (active.state === "running") {
+      faulted = false;
+      return;
+    }
+    if (isSuspendedState(active.state)) {
+      notifyFault({ code: "AUDIO_SUSPENDED" });
+    }
+  };
+
+  const tryResumeSuspended = () => {
+    const active = context;
+    if (!active || resuming || !isSuspendedState(active.state)) {
+      return;
+    }
+    resuming = true;
+    try {
+      void active.resume().then(
+        () => {
+          resuming = false;
+          if (context === active && active.state === "running") {
+            faulted = false;
+          }
+        },
+        () => {
+          resuming = false;
+        }
+      );
+    } catch {
+      resuming = false;
+    }
+  };
+
   const ensureContext = (): AudioContextLike => {
     if (!context) {
-      context = createContext();
-      renderer = createOscillatorRenderer(context);
+      const created = createContext();
+      context = created;
+      renderer = createOscillatorRenderer(created);
+      detachStateListener = attachStateChangeListener(
+        created,
+        handleStateChange
+      );
       scheduled = 0;
     }
     return context;
@@ -236,10 +315,13 @@ export function createAudioOutput(
     activeNodeCount: () => renderer?.activeNodeCount() ?? 0,
     audioTimeSeconds: () => context?.currentTime ?? 0,
     dispose: () => {
+      detachStateListener?.();
+      detachStateListener = null;
       renderer?.dispose();
       renderer = null;
       const closing = context;
       context = null;
+      resuming = false;
       scheduled = 0;
       void closing?.close().catch(() => undefined);
     },
@@ -285,6 +367,7 @@ export function createAudioOutput(
     ): AudioScheduleResult => {
       const activeRenderer = renderer;
       if (readiness() !== "ready" || !activeRenderer) {
+        tryResumeSuspended();
         return { error: "AUDIO_UNAVAILABLE", ok: false };
       }
       const clicks = buildAudioSchedule(plan, scheduleOptions);
@@ -298,6 +381,7 @@ export function createAudioOutput(
     scheduleExample: (notes: readonly ExampleNote[], exampleOptions) => {
       const activeRenderer = renderer;
       if (readiness() !== "ready" || !activeRenderer) {
+        tryResumeSuspended();
         return { error: "AUDIO_UNAVAILABLE", ok: false };
       }
       if (!(exampleOptions.bpm > 0)) {
