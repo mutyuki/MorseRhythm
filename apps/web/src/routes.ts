@@ -18,7 +18,7 @@ export function parseRoute(pathname: string): Route {
   }
   const join = JOIN_PATTERN.exec(normalized);
   if (join?.groups?.roomCode) {
-    return { name: "join", roomCode: join.groups.roomCode };
+    return { name: "join", roomCode: join.groups.roomCode.toUpperCase() };
   }
   return { name: "notFound" };
 }

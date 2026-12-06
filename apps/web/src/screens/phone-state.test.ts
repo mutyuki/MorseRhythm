@@ -1,7 +1,13 @@
 import type { GameView } from "@morse/application";
 import { describe, expect, it } from "vitest";
 
-import { canPress, resultText, waitReasonOf, waitText } from "./phone-state.js";
+import {
+  canPress,
+  resultText,
+  waitReasonOf,
+  waitSubtext,
+  waitText,
+} from "./phone-state.js";
 
 function view(overrides: Partial<GameView> = {}): GameView {
   return {
@@ -84,6 +90,18 @@ describe("スマホ画面の状態", () => {
       )
     ).toBe("rematch");
     expect(waitReasonOf(view({ phase: "ended" }), false)).toBe("ended");
+    expect(
+      waitReasonOf(
+        view({
+          phase: "ended",
+          players: view().players.map((player) => ({
+            ...player,
+            pendingNextRound: true,
+          })),
+        }),
+        false
+      )
+    ).toBe("rematch");
     expect(waitReasonOf(view(), true)).toBe("host_disconnected");
     expect(waitReasonOf(view({ connection: "reconnecting" }), false)).toBe(
       "reconnecting"
@@ -110,5 +128,21 @@ describe("スマホ画面の状態", () => {
   it("終了表示はCLEAR/FAILED", () => {
     expect(resultText(view({ outcome: "won" }))).toBe("CLEAR");
     expect(resultText(view({ outcome: "lost" }))).toBe("FAILED");
+  });
+
+  it("待機フェーズに応じた補助文言を返す", () => {
+    expect(waitSubtext(view({ phase: "count_in" }), "wait")).toBe(
+      "もうすぐ始まるよ！"
+    );
+    expect(waitSubtext(view({ phase: "example" }), "wait")).toBe(
+      "お手本をきいてね"
+    );
+    expect(waitSubtext(view({ phase: "collect" }), "wait")).toBe("集計中…");
+    expect(waitSubtext(view({ phase: "lobby" }), "wait")).toBe(
+      "ホストの開始を待っています"
+    );
+    expect(waitSubtext(view({ phase: "perform" }), "wait")).toBeNull();
+    expect(waitSubtext(view({ phase: "lobby" }), "rematch")).toBeNull();
+    expect(waitSubtext(null, "wait")).toBeNull();
   });
 });

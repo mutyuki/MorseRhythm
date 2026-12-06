@@ -8,19 +8,58 @@
     canPress,
     resultText,
     waitReasonOf,
+    waitSubtext,
     waitText,
   } from "./phone-state.js";
 
   let { roomCode }: { roomCode: string } = $props();
 
   const shapes = ["square", "triangle", "circle"] as const;
+  type Shape = (typeof shapes)[number];
+  const shapeNames = { square: "四角", triangle: "三角", circle: "丸" };
+  const PROFILE_STORAGE_KEY = "morse-rhythm:phone-profile:v1";
+
+  function isShape(value: unknown): value is Shape {
+    return typeof value === "string" && (shapes as readonly string[]).includes(value);
+  }
+
+  function loadProfile(): { coreShape: Shape; name: string; shape: Shape } {
+    try {
+      const raw = globalThis.localStorage?.getItem(PROFILE_STORAGE_KEY);
+      if (!raw) {
+        return { coreShape: "circle", name: "", shape: "square" };
+      }
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      return {
+        coreShape: isShape(parsed.coreShape) ? parsed.coreShape : "circle",
+        name: typeof parsed.name === "string" ? parsed.name.slice(0, 12) : "",
+        shape: isShape(parsed.shape) ? parsed.shape : "square",
+      };
+    } catch {
+      return { coreShape: "circle", name: "", shape: "square" };
+    }
+  }
+
+  function saveProfile(nextName: string, nextShape: Shape, nextCoreShape: Shape) {
+    try {
+      globalThis.localStorage?.setItem(
+        PROFILE_STORAGE_KEY,
+        JSON.stringify({
+          coreShape: nextCoreShape,
+          name: nextName,
+          shape: nextShape,
+        })
+      );
+    } catch {}
+  }
+
+  const initialProfile = loadProfile();
 
   let view = $state<GameView | null>(null);
   let bundle = $state<Awaited<ReturnType<typeof connectRealClient>> | null>(null);
-  let name = $state("");
-  let shape = $state<(typeof shapes)[number]>("square");
-  let coreShape = $state<(typeof shapes)[number]>("circle");
-  const shapeNames = { square: "四角", triangle: "三角", circle: "丸" };
+  let name = $state(initialProfile.name);
+  let shape = $state<Shape>(initialProfile.shape);
+  let coreShape = $state<Shape>(initialProfile.coreShape);
   let error = $state<string | null>(null);
   let joining = $state(false);
   let joined = $state(false);
@@ -38,35 +77,156 @@
   let scheduledTimerRound = "";
   let submittedNotesLen = 0;
   let flushedCollectRound = "";
-  let scoredRound = "";
   let activePointer: number | null = null;
+  let keyboardPressed = false;
   let w1Timer: ReturnType<typeof setTimeout> | null = null;
   let scoreTimer: ReturnType<typeof setTimeout> | null = null;
+  let wakeLock: WakeLockSentinel | null = null;
 
   const self = $derived(
     view?.players.find((player) => player.playerId === view?.selfPlayerId) ?? null
   );
-  const reason = $derived(view ? waitReasonOf(view, hostDisconnected) : "wait");
+  const reason = $derived(
+    view ? waitReasonOf(view, hostDisconnected) : "reconnecting"
+  );
+  const subtext = $derived(waitSubtext(view, reason));
   const pressable = $derived(view ? canPress(view) : false);
 
-  onMount(() => {
-    const leave = () => bundle?.controller.dispose();
-    const visibility = () => { if (document.hidden) cancel(); };
-    window.addEventListener("pagehide", leave);
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-    window.removeEventListener("pagehide", leave);
-    document.removeEventListener("visibilitychange", visibility);
+  async function acquireWakeLock() {
+    if (
+      typeof navigator === "undefined" ||
+      !("wakeLock" in navigator) ||
+      wakeLock ||
+      !joined
+    ) {
+      return;
+    }
+    try {
+      const sentinel = await navigator.wakeLock.request("screen");
+      if (!joined) {
+        await sentinel.release().catch(() => {});
+        return;
+      }
+      wakeLock = sentinel;
+      sentinel.addEventListener("release", () => {
+        if (wakeLock === sentinel) {
+          wakeLock = null;
+        }
+      });
+    } catch {}
+  }
+
+  function releaseWakeLock() {
+    const current = wakeLock;
+    wakeLock = null;
+    if (current) {
+      void current.release().catch(() => {});
+    }
+  }
+
+  function clearScoreOverlay() {
+    scoreOverlay = false;
+    if (scoreTimer) {
+      clearTimeout(scoreTimer);
+      scoreTimer = null;
+    }
+  }
+
+  function clearTimers() {
     if (w1Timer) {
       clearTimeout(w1Timer);
+      w1Timer = null;
     }
     if (scoreTimer) {
       clearTimeout(scoreTimer);
+      scoreTimer = null;
     }
-    stop?.();
-    stopEffects?.();
-    bundle?.controller.dispose();
+  }
+
+  function resetPlayState() {
+    hostDisconnected = false;
+    scoreOverlay = false;
+    lastScore = null;
+    submitError = null;
+    pressed = false;
+    activePointer = null;
+    keyboardPressed = false;
+    notes = [];
+    submitted = false;
+    currentRound = "";
+    scheduledTimerRound = "";
+    submittedNotesLen = 0;
+    flushedCollectRound = "";
+  }
+
+  onMount(() => {
+    const leave = () => {
+      releaseWakeLock();
+      bundle?.controller.dispose();
     };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && joined) {
+        void reconnect();
+      }
+    };
+    const visibility = () => {
+      if (document.hidden) {
+        cancel();
+      } else if (joined) {
+        void acquireWakeLock();
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || event.repeat) {
+        return;
+      }
+      if (!joined || !pressable || scoreOverlay || pressed) {
+        return;
+      }
+      event.preventDefault();
+      keyboardPressed = true;
+      startPress();
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || !keyboardPressed) {
+        return;
+      }
+      event.preventDefault();
+      keyboardPressed = false;
+      releasePress();
+    };
+    const onBlur = () => {
+      cancel();
+    };
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+      releaseWakeLock();
+      clearTimers();
+      stop?.();
+      stopEffects?.();
+      bundle?.controller.dispose();
+    };
+  });
+
+  $effect(() => {
+    saveProfile(name, shape, coreShape);
+  });
+
+  $effect(() => {
+    if (view && view.phase !== "ended" && hostDisconnected) {
+      hostDisconnected = false;
+    }
   });
 
   $effect(() => {
@@ -91,20 +251,23 @@
       submittedNotesLen = 0;
       notes = [];
       pressed = false;
+      activePointer = null;
+      keyboardPressed = false;
       submitted = false;
       submitError = null;
+      clearScoreOverlay();
     }
     if (scheduledTimerRound === roundKey) {
       return;
     }
     scheduledTimerRound = roundKey;
     const start = bundle.inputStartClientMs();
-    const window = view.round.inputWindow;
+    const inputWindow = view.round.inputWindow;
     const startAt = start ?? performance.timeOrigin + performance.now();
     const wait = Math.max(
       0,
       startAt +
-        (window.endsAtServerMonoMs - window.startsAtServerMonoMs) -
+        (inputWindow.endsAtServerMonoMs - inputWindow.startsAtServerMonoMs) -
         (performance.timeOrigin + performance.now())
     );
     w1Timer = setTimeout(() => {
@@ -113,31 +276,11 @@
     }, wait);
   });
 
-  $effect(() => {
-    const current = view;
-    if (!current || !bundle) {
-      return;
-    }
-    const scoreKey = `${current.battleId}:${current.roundId}`;
-    if (current.phase === "resolve" && self?.score != null && scoredRound !== scoreKey) {
-      scoredRound = scoreKey;
-      lastScore = self?.score ?? null;
-      scoreOverlay = true;
-      if (scoreTimer) {
-        clearTimeout(scoreTimer);
-      }
-      scoreTimer = setTimeout(() => {
-        scoreOverlay = false;
-      }, 1600);
-    }
-  });
-
-  async function join() {
-    if (joining || joined) return;
+  async function connectAndJoin(): Promise<boolean> {
     const trimmed = name.trim();
     if (trimmed.length === 0) {
       error = "名前を入力してください";
-      return;
+      return false;
     }
     joining = true;
     error = null;
@@ -155,38 +298,73 @@
         } else if (result.error === "INVALID_AVATAR") {
           error = "図形を選び直してください";
         } else if (result.error === "ROOM_NOT_FOUND") {
-          error = "部屋が見つかりません。QRを読み直してください";
+          error =
+            "まだ受付が始まっていません。少し待ってからもう一度「参加」を押してください";
         } else if (result.error === "ROOM_FULL") {
           error = "この部屋は満員です";
         } else {
           error = "参加できませんでした。もう一度お試しください";
         }
-        return;
+        return false;
       }
       bundle = connected;
-      view = connected.view();
+      const initialView = connected.view();
+      view = initialView;
+      if (initialView.phase !== "ended") {
+        hostDisconnected = false;
+      }
       stop = connected.controller.subscribe(() => {
-        view = connected.view();
+        const next = connected.view();
+        view = next;
+        if (next.phase !== "ended") {
+          hostDisconnected = false;
+        }
+        if (next.phase === "perform") {
+          clearScoreOverlay();
+        }
       });
       stopEffects = connected.subscribeEffects((event) => {
         if (event.type === "battle_ended") {
           hostDisconnected = event.reason === "host_disconnected";
+          return;
+        }
+        if (event.type === "round_resolved") {
+          const selfId = connected.view().selfPlayerId ?? view?.selfPlayerId;
+          const ownScore = event.result.scores.find(
+            (score) => score.playerId === selfId
+          );
+          if (ownScore) {
+            lastScore = ownScore.score;
+            scoreOverlay = true;
+            if (scoreTimer) {
+              clearTimeout(scoreTimer);
+            }
+            scoreTimer = setTimeout(() => {
+              scoreOverlay = false;
+              scoreTimer = null;
+            }, 1600);
+          }
         }
       });
       joined = true;
+      void acquireWakeLock();
+      return true;
     } catch {
       error = "サーバーへ接続できません";
+      return false;
     } finally {
       joining = false;
     }
   }
 
+  async function join() {
+    if (joining || joined) return;
+    await connectAndJoin();
+  }
+
   async function reconnect() {
     if (joining) return;
-    if (w1Timer) {
-      clearTimeout(w1Timer);
-      w1Timer = null;
-    }
+    clearTimers();
     stop?.();
     stop = null;
     stopEffects?.();
@@ -194,17 +372,36 @@
     bundle?.controller.dispose();
     bundle = null;
     view = null;
-    hostDisconnected = false;
-    scoreOverlay = false;
-    submitError = null;
-    pressed = false;
-    activePointer = null;
-    notes = [];
-    submitted = false;
-    scheduledTimerRound = "";
-    submittedNotesLen = 0;
+    resetPlayState();
+    await connectAndJoin();
+  }
+
+  async function exitRoom() {
+    if (joining) return;
+    releaseWakeLock();
+    clearTimers();
+    const currentBundle = bundle;
+    stop?.();
+    stop = null;
+    stopEffects?.();
+    stopEffects = null;
+    bundle = null;
+    view = null;
+    resetPlayState();
     joined = false;
-    await join();
+    error = null;
+    if (currentBundle) {
+      try {
+        const client = currentBundle.controller.participants[0]?.client;
+        if (client) {
+          await Promise.race([
+            client.actions.leaveRoom().catch(() => {}),
+            new Promise((resolve) => setTimeout(resolve, 300)),
+          ]);
+        }
+      } catch {}
+      currentBundle.controller.dispose();
+    }
   }
 
   function noteOf(startMs: number, endMs: number) {
@@ -231,6 +428,31 @@
     });
   }
 
+  function startPress() {
+    pressed = true;
+    pressStart = performance.timeOrigin + performance.now();
+    try {
+      navigator.vibrate?.(15);
+    } catch {}
+  }
+
+  function releasePress() {
+    if (!pressed) {
+      return;
+    }
+    pressed = false;
+    const base = bundle?.inputStartClientMs() ?? pressStart;
+    const inputWindow = view?.round?.inputWindow;
+    const deadline = inputWindow
+      ? base + inputWindow.endsAtServerMonoMs - inputWindow.startsAtServerMonoMs
+      : Number.POSITIVE_INFINITY;
+    notes = [
+      ...notes,
+      noteOf(pressStart, Math.min(performance.timeOrigin + performance.now(), deadline)),
+    ];
+    submit();
+  }
+
   function down(event: PointerEvent) {
     if (!pressable || pressed || !event.isPrimary) {
       return;
@@ -240,8 +462,7 @@
     try {
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     } catch {}
-    pressed = true;
-    pressStart = performance.timeOrigin + performance.now();
+    startPress();
   }
 
   function up(event?: PointerEvent) {
@@ -249,19 +470,16 @@
     if (!pressed) {
       return;
     }
-    pressed = false;
     activePointer = null;
+    keyboardPressed = false;
     event?.preventDefault();
-    const base = bundle?.inputStartClientMs() ?? pressStart;
-    const inputWindow = view?.round?.inputWindow;
-    const deadline = inputWindow ? base + inputWindow.endsAtServerMonoMs - inputWindow.startsAtServerMonoMs : Number.POSITIVE_INFINITY;
-    notes = [...notes, noteOf(pressStart, Math.min(performance.timeOrigin + performance.now(), deadline))];
-    submit();
+    releasePress();
   }
 
   function cancel() {
     pressed = false;
     activePointer = null;
+    keyboardPressed = false;
   }
 
   function finishAtDeadline() {
@@ -269,10 +487,18 @@
     if (pressed) {
       pressed = false;
       activePointer = null;
+      keyboardPressed = false;
       addedHeld = true;
       notes = [
         ...notes,
-        noteOf(pressStart, (bundle?.inputStartClientMs() ?? pressStart) + (view?.round ? view.round.inputWindow.endsAtServerMonoMs - view.round.inputWindow.startsAtServerMonoMs : 0)),
+        noteOf(
+          pressStart,
+          (bundle?.inputStartClientMs() ?? pressStart) +
+            (view?.round
+              ? view.round.inputWindow.endsAtServerMonoMs -
+                view.round.inputWindow.startsAtServerMonoMs
+              : 0)
+        ),
       ];
     }
     if (addedHeld || notes.length > submittedNotesLen) {
@@ -283,9 +509,7 @@
 
 <svelte:head><title>参加 | MorseRhythm</title></svelte:head>
 
-<main
-  class="phone"
->
+<main class="phone" class:joined>
   {#if !joined}
     <form class="register" onsubmit={(e) => { e.preventDefault(); void join(); }}>
       <h1>MorseRhythm</h1>
@@ -294,6 +518,7 @@
         autocomplete="nickname"
         bind:value={name}
         disabled={joining}
+        enterkeyhint="go"
         id="name"
         maxlength="12"
         placeholder="なまえ"
@@ -318,7 +543,15 @@
       <p class="shape-label">中央の図形</p>
       <div class="shapes" role="radiogroup" aria-label="中央の図形">
         {#each shapes as candidate (candidate)}
-          <button aria-checked={coreShape === candidate} aria-label={`中央 ${shapeNames[candidate]}`} class:selected={coreShape === candidate} disabled={joining} onclick={() => (coreShape = candidate)} role="radio" type="button">
+          <button
+            aria-checked={coreShape === candidate}
+            aria-label={`中央 ${shapeNames[candidate]}`}
+            class:selected={coreShape === candidate}
+            disabled={joining}
+            onclick={() => (coreShape = candidate)}
+            role="radio"
+            type="button"
+          >
             <PlayerShape {shape} coreShape={candidate} />
           </button>
         {/each}
@@ -335,16 +568,33 @@
   {:else}
     <section class="play">
       {#if pressable && !scoreOverlay}
-        <button type="button" class:pressed class="press-face" onpointerdown={down} onpointerup={up} onpointercancel={cancel} onlostpointercapture={cancel} onblur={cancel}><span>押す</span></button>
+        <button
+          type="button"
+          class:pressed
+          class="press-face"
+          onpointerdown={down}
+          onpointerup={up}
+          onpointercancel={cancel}
+          onlostpointercapture={cancel}
+          onblur={cancel}
+        >
+          <span class="press-square">押す</span>
+        </button>
       {:else if scoreOverlay}
         <p class="score">{lastScore ?? "—"}</p>
       {:else}
         <div class="wait">
           {#if reason === "ended"}
             <p class="big">{resultText(view ?? ({} as GameView))}</p>
-            <p>{self?.totalScore ?? 0}点</p>
+            <p class="total-score">{self?.totalScore ?? 0}点</p>
+            <button class="exit" onclick={() => void exitRoom()} type="button">
+              退出
+            </button>
           {:else}
             <p class="big">{waitText(reason)}</p>
+            {#if subtext}
+              <p class="subtext">{subtext}</p>
+            {/if}
             {#if reason === "reconnecting"}
               <button class="reconnect" disabled={joining} onclick={reconnect} type="button">
                 再接続
@@ -353,7 +603,11 @@
           {/if}
         </div>
       {/if}
-      {#if submitError}<p class="error">送信できません（{submitError}）</p>{/if}
+      {#if submitError}
+        <p class="error">送信できません（{submitError}）</p>
+      {:else if error}
+        <p class="error">{error}</p>
+      {/if}
     </section>
   {/if}
 </main>
@@ -363,6 +617,7 @@
     height: 100%;
     margin: 0;
     overflow: hidden;
+    overscroll-behavior: none;
     background: var(--mr-bg);
   }
   .phone {
@@ -379,6 +634,16 @@
     font-weight: var(--mr-font-weight);
     touch-action: manipulation;
   }
+  .phone.joined {
+    max-width: none;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
   .register, .play {
     display: flex;
     flex-direction: column;
@@ -390,7 +655,6 @@
     border-radius: 0;
     background: var(--mr-bg);
   }
-  .play { display: grid; place-items: center; }
   .register {
     width: 100%;
     align-items: center;
@@ -448,45 +712,90 @@
   }
   .join:disabled { opacity: 0.4; }
   .error { margin: 0; color: var(--mr-judge-miss); font-size: 16px; }
-  .play { height: 100%; display: grid; place-items: center; position: relative; }
-  .press-face {
+  .play {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
     position: relative;
-    border: 0;
-    color: var(--mr-ink);
-    font: inherit;
+    overflow: hidden;
+    overscroll-behavior: none;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
+  }
+  .play .error {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    text-align: center;
+    pointer-events: none;
+  }
+  .press-face {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--mr-ink);
+    font: inherit;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .press-square {
     width: min(88vw, 46vh);
     height: min(88vw, 46vh);
     min-height: 40vh;
     background: var(--mr-enemy);
+    color: var(--mr-ink);
     display: grid;
     place-items: center;
     font-size: 40px;
+    pointer-events: none;
+    transition: transform 40ms ease-out;
   }
-  .press-face.pressed::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: rgba(255, 255, 255, 0.2);
+  .press-face.pressed .press-square {
+    background: var(--mr-hit);
+    color: var(--mr-bg);
+    transform: scale(0.96);
   }
   .wait {
-    width: min(62vw, 34vh);
-    height: min(62vw, 34vh);
+    width: min(72vw, 38vh);
+    min-height: min(72vw, 38vh);
     background: var(--mr-wait);
-    color: var(--mr-ink);
+    color: var(--mr-bg);
     display: grid;
     place-items: center;
     align-content: center;
     gap: 12px;
     text-align: center;
-    padding: 12px;
+    padding: 16px;
     box-sizing: border-box;
   }
   .wait p { margin: 0; }
-  .reconnect {
+  .wait .big {
+    font-size: 1.75rem;
+    line-height: 1.25;
+    color: var(--mr-bg);
+  }
+  .wait .subtext {
+    font-size: 1rem;
+    color: var(--mr-bg);
+  }
+  .wait .total-score {
+    font-size: 1.5rem;
+    color: var(--mr-bg);
+  }
+  .reconnect, .exit {
     padding: 10px 24px;
     border: 3px solid var(--mr-ink);
     border-radius: 12px;
@@ -497,11 +806,5 @@
     cursor: pointer;
   }
   .reconnect:disabled { opacity: 0.4; }
-  .wait .big {
-    font-size: 2rem;
-    text-shadow:
-      1px 0 var(--mr-bg), -1px 0 var(--mr-bg), 0 1px var(--mr-bg),
-      0 -1px var(--mr-bg);
-  }
   .score { margin: 0; font-size: 96px; color: var(--mr-ink); }
 </style>

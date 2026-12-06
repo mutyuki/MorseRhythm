@@ -19,18 +19,15 @@ export function waitReasonOf(
   if (hostDisconnected) {
     return "host_disconnected";
   }
-  if (view.phase === "ended") {
-    return "ended";
-  }
-  if (view.phase === "lobby") {
-    const self = view.players.find(
-      (player) => player.playerId === view.selfPlayerId
-    );
-    return (self?.totalScore ?? 0) > 0 ? "rematch" : "wait";
-  }
   const self = view.players.find(
     (player) => player.playerId === view.selfPlayerId
   );
+  if (view.phase === "ended") {
+    return self?.pendingNextRound ? "rematch" : "ended";
+  }
+  if (view.phase === "lobby") {
+    return (self?.totalScore ?? 0) > 0 ? "rematch" : "wait";
+  }
   if (self?.pendingNextRound) {
     return "pending";
   }
@@ -38,6 +35,27 @@ export function waitReasonOf(
     return "excluded";
   }
   return "wait";
+}
+
+export function waitSubtext(
+  view: GameView | null,
+  reason: WaitReason
+): string | null {
+  if (!view || reason !== "wait") {
+    return null;
+  }
+  switch (view.phase) {
+    case "count_in":
+      return "もうすぐ始まるよ！";
+    case "example":
+      return "お手本をきいてね";
+    case "collect":
+      return "集計中…";
+    case "lobby":
+      return "ホストの開始を待っています";
+    default:
+      return null;
+  }
 }
 
 export function waitText(reason: WaitReason): string {
