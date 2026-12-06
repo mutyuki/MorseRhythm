@@ -1,7 +1,7 @@
 import { once } from "node:events";
 
 import { serve } from "@hono/node-server";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 
 import { connectRealClient } from "../../../web/src/bootstrap/real-client.ts";
@@ -16,6 +16,47 @@ let origin = "";
 const registry = createRoomRegistry();
 
 beforeAll(async () => {
+  // Nodeには音声デバイスがないため、実通信試験ではWeb Audio境界を置き換える。
+  vi.stubGlobal(
+    "AudioContext",
+    class {
+      state = "running";
+      currentTime = 0;
+      destination = {};
+      resume = () => {
+        this.state = "running";
+        return Promise.resolve();
+      };
+      close = () => {
+        this.state = "closed";
+        return Promise.resolve();
+      };
+      createGain = () => {
+        void this;
+        return {
+          connect: () => undefined,
+          disconnect: () => undefined,
+          gain: {
+            setValueAtTime: () => undefined,
+            exponentialRampToValueAtTime: () => undefined,
+          },
+        };
+      };
+      createOscillator = () => {
+        void this;
+        return {
+          connect: () => undefined,
+          disconnect: () => undefined,
+          start: () => undefined,
+          stop: () => undefined,
+          frequency: {
+            setValueAtTime: () => undefined,
+            exponentialRampToValueAtTime: () => undefined,
+          },
+        };
+      };
+    }
+  );
   const auth = createConnectionAuth(registry);
   const service = createRoomService(registry);
   const app = createApp({
@@ -49,13 +90,14 @@ beforeAll(async () => {
 let tick: ReturnType<typeof setInterval>;
 
 afterAll(() => {
+  vi.unstubAllGlobals();
   clearInterval(tick);
   server.close();
 });
 
 async function waitFor(
   predicate: () => boolean,
-  timeoutMs = 5000
+  timeoutMs = 12_000
 ): Promise<void> {
   const started = Date.now();
   while (!predicate()) {

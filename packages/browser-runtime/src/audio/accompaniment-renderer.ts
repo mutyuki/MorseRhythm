@@ -2,6 +2,7 @@ import type { ScheduledClick } from "./audio-plan.ts";
 import type { SoundMap } from "./sound-map.ts";
 
 export interface AudioParamLike {
+  exponentialRampToValueAtTime: (value: number, endTime: number) => void;
   setValueAtTime: (value: number, startTime: number) => void;
   readonly value: number;
 }
@@ -19,6 +20,7 @@ export interface GainNodeLike extends AudioNodeLike {
 
 export interface OscillatorNodeLike extends AudioNodeLike {
   readonly frequency: AudioParamLike;
+  onended?: (() => void) | null;
   start: (when: number) => void;
   stop: (when: number) => void;
   type?: string;
@@ -75,12 +77,29 @@ export function createOscillatorRenderer(
       const gain = context.createGain();
       oscillator.type = spec.type;
       oscillator.frequency.setValueAtTime(spec.frequency, click.atAudioSeconds);
+      if (spec.endFrequency) {
+        oscillator.frequency.exponentialRampToValueAtTime(
+          spec.endFrequency,
+          click.atAudioSeconds + spec.durationSeconds
+        );
+      }
       gain.gain.setValueAtTime(spec.gain, click.atAudioSeconds);
-      gain.gain.setValueAtTime(0, click.atAudioSeconds + spec.durationSeconds);
+      gain.gain.exponentialRampToValueAtTime(
+        0.0001,
+        click.atAudioSeconds + spec.durationSeconds
+      );
       oscillator.connect(gain);
       gain.connect(context.destination);
       oscillator.start(click.atAudioSeconds);
       oscillator.stop(click.atAudioSeconds + spec.durationSeconds);
+      oscillator.onended = () => {
+        const index = nodes.indexOf(oscillator);
+        if (index >= 0) {
+          nodes.splice(index, 1);
+        }
+        oscillator.disconnect();
+        gain.disconnect();
+      };
       nodes.push(oscillator);
     },
     stop: stopNodes,

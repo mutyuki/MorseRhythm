@@ -122,6 +122,7 @@ function createEngine(
     audio: { isReady: () => audioReady.value },
     bpm: DEFAULT_BATTLE_CONFIG.bpm,
     collectGraceMs: 500,
+    scheduleLeadMs: 500,
     epoch: 1,
     maxHp: 1000,
     maxPlayers: DEFAULT_BATTLE_CONFIG.maxPlayers,

@@ -32,10 +32,10 @@ describe("画面とadminの境界", () => {
     }
 
     const importers = filesUnder(ROOT, ".svelte")
-      .filter((file) => !file.includes("/debug-ui/"))
+      .filter((file) => !file.replaceAll("\\", "/").includes("/debug-ui/"))
       .filter((file) => readFileSync(file, "utf8").includes("debug-ui/"));
     for (const file of importers) {
-      expect(file).toContain("/admin/");
+      expect(file.replaceAll("\\", "/")).toContain("/admin/");
     }
   });
 });

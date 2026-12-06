@@ -198,6 +198,7 @@ describe("CI workflow のドリフト防止", () => {
     const mutated = {
       ...input,
       workflow: input.workflow
+        .replaceAll("\r\n", "\n")
         .replaceAll("node-version-file: .node-version", "node-version: 26.13.1")
         .replace("permissions:\n  contents: read", "permissions: write-all")
         .replace("pnpm build", `pnpm build ${SECRET_EXPRESSION}`),

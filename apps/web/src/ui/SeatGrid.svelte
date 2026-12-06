@@ -17,7 +17,7 @@
     <div class="seat" class:empty={!player}>
       {#if player}
         <div class:inactive={seatStatus(player) !== "normal"} class="avatar">
-          <PlayerShape shape={player.avatarShape} verdict={verdicts[player.playerId] ?? null} />
+          <PlayerShape shape={player.avatarShape} coreShape={player.avatarCoreShape} verdict={verdicts[player.playerId] ?? null} />
         </div>
         <p class="name">{displayNameOf(player, players)}</p>
         {#if seatLabel(player)}
@@ -32,7 +32,8 @@
   .grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    grid-template-rows: repeat(2, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    box-sizing: border-box;
     width: 1200px;
     height: 140px;
     border: 1px solid var(--mr-line);
@@ -43,7 +44,10 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 8px 16px;
+    padding: 4px 12px;
+    min-width: 0;
+    min-height: 0;
+    box-sizing: border-box;
     border-right: 1px solid var(--mr-line);
     border-bottom: 1px solid var(--mr-line);
   }

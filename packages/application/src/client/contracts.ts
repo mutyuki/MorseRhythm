@@ -112,7 +112,8 @@ export interface GameActions {
   readonly joinRoom: (
     roomCode: string,
     displayName?: string,
-    avatarShape?: AvatarShape
+    avatarShape?: AvatarShape,
+    avatarCoreShape?: AvatarShape
   ) => Promise<ActionResult>;
   readonly leaveRoom: () => Promise<ActionResult>;
   readonly press: (input: InputSignal) => void;
@@ -200,6 +201,7 @@ export type SubmissionState = (typeof SUBMISSION_STATES)[number];
 
 /** 参加者の読み取りモデル。 */
 export interface PlayerView {
+  readonly avatarCoreShape?: AvatarShape;
   readonly avatarShape: AvatarShape;
   readonly connection: ConnectionState;
   /** 表示名。未設定はnull（同名は許可する）。 */

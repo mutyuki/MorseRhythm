@@ -1,14 +1,14 @@
-/** 符号帯の1単位あたりのpx。47単位の語が700pxに収まる。 */
+/** 敵全体を画面内へ保ったまま、軌跡を230〜760へ収める。 */
 export function symbolScale(units: number): number {
   if (!(units > 0)) {
     return 40;
   }
-  return Math.min(40, Math.max(12, 700 / units));
+  return Math.min(40, (STRIP_RIGHT - STRIP_LEFT) / units);
 }
 
-export const STRIP_LEFT = 60;
+export const STRIP_LEFT = 230;
 export const STRIP_RIGHT = 760;
-export const STRIP_CENTER_Y = 520;
+export const STRIP_CENTER_Y = 250;
 
 /** 単位上の開始位置を帯の左端からのpxへ変換する。 */
 export function unitOffset(units: number, startUnits: number): number {
@@ -33,14 +33,16 @@ export function enemyInnerRadius(hp: number, maxHp: number): number {
   return 230 - enemyBand(hp, maxHp);
 }
 
-/** 白丸の半径。お手本の経過音数で26→105。 */
+/** 白丸は発音区間だけ拡大し、休符では毎回元の半径へ戻す。 */
 export function exampleRadius(
-  elapsedNotes: number,
-  totalNotes: number
+  notes: readonly { startUnits: number; durationUnits: number }[],
+  elapsedUnits: number
 ): number {
-  if (!(totalNotes > 0)) {
-    return 26;
-  }
-  const ratio = Math.min(1, Math.max(0, elapsedNotes / totalNotes));
-  return 26 + (105 - 26) * ratio;
+  return notes.some(
+    (note) =>
+      elapsedUnits >= note.startUnits &&
+      elapsedUnits < note.startUnits + note.durationUnits
+  )
+    ? 65
+    : 26;
 }

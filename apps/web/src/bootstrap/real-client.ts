@@ -6,13 +6,14 @@ import type {
   GameView,
   InMemoryGameClient,
 } from "@morse/application";
-import { createAccompanimentPlan, createGameClient } from "@morse/application";
+import { createGameClient } from "@morse/application";
 import {
   buildClockModel,
   createAudioOutput,
   createWebSocketTransport,
 } from "@morse/browser-runtime";
 import type { DebugBattleController } from "./debug-battle.js";
+import { createHostAudio } from "./host-audio.js";
 
 async function issueTicket(
   origin: string,
@@ -50,7 +51,8 @@ export interface RealClientBundle {
   readonly inputStartClientMs: () => number | null;
   readonly joinAs: (
     displayName: string,
-    avatarShape?: "square" | "triangle" | "circle"
+    avatarShape?: "square" | "triangle" | "circle",
+    avatarCoreShape?: "square" | "triangle" | "circle"
   ) => Promise<ActionResult>;
   readonly joinRoomCode: string | null;
   readonly subscribeEffects: (
@@ -73,6 +75,11 @@ export function createRealClient(
   const client: InMemoryGameClient = createGameClient({ role, transport });
   const audio = createAudioOutput();
   let clockModel: ClockModel | null = null;
+  const hostAudio = createHostAudio(
+    audio,
+    () =>
+      performance.timeOrigin + performance.now() + (clockModel?.offsetMs ?? 0)
+  );
   const probe = async () => {
     const samples: ClockSample[] = [];
     for (let index = 0; index < 3; index += 1) {
@@ -94,7 +101,7 @@ export function createRealClient(
     }
     clockModel = buildClockModel(samples, { nowMs: performance.now() });
   };
-  void probe();
+  const clockReady = probe();
   const listeners = new Set<() => void>();
   let inputStartClientMs: number | null = null;
   let endReason: BattleEndReason | null = null;
@@ -103,6 +110,9 @@ export function createRealClient(
   let ready = false;
 
   client.subscribe((next) => {
+    if (role === "host") {
+      hostAudio.update(next);
+    }
     if (next.phase === "perform" && lastPhase !== "perform") {
       inputStartClientMs = performance.now();
     }
@@ -126,9 +136,19 @@ export function createRealClient(
   const controller: DebugBattleController = {
     addParticipant: () => false,
     createRoom: () => client.actions.createRoom(),
-    dispose: () => client.dispose(),
+    dispose: () => {
+      hostAudio.stop();
+      audio.dispose();
+      client.dispose();
+    },
     enableAudio: async () => {
-      await audio.prepare();
+      if ((await audio.prepare()) !== "ready") {
+        return { error: "AUDIO_UNAVAILABLE", ok: false };
+      }
+      await clockReady;
+      if (!clockModel) {
+        return { error: "AUDIO_UNAVAILABLE", ok: false };
+      }
       const result = await client.actions.enableHostAudio();
       if (result.ok) {
         audioEnabled = true;
@@ -218,6 +238,7 @@ export function createRealClient(
   client.subscribeEffects((event) => {
     const { type } = event as { readonly type?: string };
     if (type === "battle_ended") {
+      hostAudio.stop();
       endReason =
         (event as { readonly reason?: BattleEndReason }).reason ?? null;
       for (const listener of [...listeners]) {
@@ -225,47 +246,23 @@ export function createRealClient(
       }
       return;
     }
-    if (type !== "round_scheduled" && type !== "schedule_committed") {
+    if (type !== "schedule_committed") {
       return;
     }
     if (role !== "host") {
       return;
     }
-    const { round } = client.getSnapshot();
-    if (!round?.example) {
-      return;
-    }
-    const { example } = round;
-    const lastEnd = example.notes.reduce(
-      (end, note) => Math.max(end, note.startUnits + note.durationUnits),
-      example.frameUnits
-    );
     const startsAtServer = (event as { readonly startsAtServerMonoMs?: number })
       .startsAtServerMonoMs;
-    const clientEpochNow = performance.timeOrigin + performance.now();
-    const leadSeconds =
-      clockModel && typeof startsAtServer === "number"
-        ? (startsAtServer - (clientEpochNow + clockModel.offsetMs)) / 1000
-        : 0.2;
-    const startsAtAudioSeconds = audio.audioTimeSeconds() + leadSeconds;
-    const plan = createAccompanimentPlan({
-      bars: Math.max(1, Math.ceil(lastEnd / 16)),
-      countInBeats: 4,
-    });
-    audio.schedule(plan, {
-      bpm: round.bpm,
-      startsAtAudioSeconds,
-    });
-    const secondsPerBeat = 60 / round.bpm;
-    audio.scheduleExample(example.notes, {
-      bpm: round.bpm,
-      startsAtAudioSeconds: startsAtAudioSeconds + 4 * secondsPerBeat,
-    });
+    if (typeof startsAtServer === "number") {
+      hostAudio.commit(client.getSnapshot(), startsAtServer);
+    }
   });
 
   const joinAs = async (
     displayName: string,
-    avatarShape: "square" | "triangle" | "circle" = "square"
+    avatarShape: "square" | "triangle" | "circle" = "square",
+    avatarCoreShape: "square" | "triangle" | "circle" = "circle"
   ): Promise<ActionResult> => {
     if (!roomCode) {
       return { error: "INVALID_PHASE", ok: false };
@@ -273,7 +270,8 @@ export function createRealClient(
     const joined = await client.actions.joinRoom(
       roomCode,
       displayName,
-      avatarShape
+      avatarShape,
+      avatarCoreShape
     );
     if (!joined.ok) {
       return joined;

@@ -55,6 +55,8 @@ export interface RoomEngineOptions {
   readonly questions: readonly RoomQuestion[];
   readonly roomCode?: string;
   readonly roomId: RoomId;
+  /** 実通信の先行予約猶予。0は偽時計・インメモリ実行用。 */
+  readonly scheduleLeadMs?: number;
   readonly scoreMax: number;
   readonly scoring: ScoringPolicy;
   readonly windows: ScoringWindows;
@@ -78,6 +80,7 @@ interface Session {
 }
 
 interface Participant {
+  avatarCoreShape: AvatarShape;
   avatarShape: AvatarShape;
   displayName: string | null;
   pendingNextRound: boolean;
@@ -192,6 +195,7 @@ function emptyView(
 export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
   const sessions = new Map<string, Session>();
   const participants = new Map<PlayerId, Participant>();
+  let playerCounter = 0;
   const policies: AssignmentPolicy[] = [createSharedAssignmentPolicy()];
   const difficulties: DifficultyPolicy[] = [createFixedDifficultyPolicy()];
   const assignmentPolicyId =
@@ -232,6 +236,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       : [...participants.values()];
     return visible.map((participant) => ({
       avatarShape: participant.avatarShape,
+      avatarCoreShape: participant.avatarCoreShape,
       connection: participant.session.connected ? "online" : "offline",
       eligibleFromRound: null,
       includedInRound:
@@ -273,7 +278,8 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     const canStart =
       role === "host" &&
       (!state.started || state.battle?.phase === "ended") &&
-      (state.battle?.phase === "ended" || (connected.length >= 1 && allReady));
+      connected.length >= 1 &&
+      (state.battle?.phase === "ended" || allReady);
     const startReason = (() => {
       if (canStart) {
         return null;
@@ -506,8 +512,14 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       }),
       32
     );
-    const startsAtMs = now();
-    const countInEndsAtMs = startsAtMs + 4 * unitMs;
+    const earliestStart = now() + (options.scheduleLeadMs ?? 0);
+    const barMs = 16 * unitMs;
+    // 次問は直前の小節グリッドを引き継ぎ、集計の揺れで拍をずらさない。
+    const startsAtMs = state.schedule
+      ? state.schedule.startsAtMs +
+        Math.ceil((earliestStart - state.schedule.startsAtMs) / barMs) * barMs
+      : earliestStart;
+    const countInEndsAtMs = startsAtMs + 4 * 4 * unitMs;
     const exampleEndsAtMs = countInEndsAtMs + frameUnits * unitMs;
     const performEndsAtMs = exampleEndsAtMs + frameUnits * unitMs;
     const schedule: RoundSchedule = {
@@ -674,13 +686,22 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           reply(session, message.requestId, "INVALID_PHASE");
           return;
         }
+        if (!state.started || state.battle?.phase === "ended") {
+          for (const [id, participant] of participants) {
+            if (!participant.session.connected) {
+              participants.delete(id);
+            }
+          }
+        }
         if (participants.size >= options.maxPlayers) {
           reply(session, message.requestId, "ROOM_FULL");
           return;
         }
-        const playerId = asPlayerId(`player-${participants.size + 1}`);
+        playerCounter += 1;
+        const playerId = asPlayerId(`player-${playerCounter}`);
         const participant: Participant = {
           avatarShape: message.avatarShape ?? "square",
+          avatarCoreShape: message.avatarCoreShape ?? "circle",
           displayName: message.displayName ?? "参加者",
           pendingNextRound: state.started,
           playerId,
@@ -739,6 +760,11 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         }
         const restarting = state.battle?.phase === "ended";
         if (restarting) {
+          for (const [id, participant] of participants) {
+            if (!participant.session.connected) {
+              participants.delete(id);
+            }
+          }
           battleCounter += 1;
           for (const participant of connectedParticipants()) {
             participant.ready = true;
@@ -874,7 +900,12 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         reply(session, message.requestId);
         broadcast();
         if (
-          state.eligible.every((playerId) => state.submissions.has(playerId))
+          state.eligible.every((playerId) => state.submissions.has(playerId)) &&
+          !(
+            options.now &&
+            state.schedule &&
+            now() < state.schedule.performEndsAtMs
+          )
         ) {
           resolveCurrentRound();
         }
@@ -975,6 +1006,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           session.connected = false;
           session.listeners.clear();
           sessions.delete(sessionId);
+          broadcast();
         },
         send: (message) => handle(session, message),
         state: () => (session.connected ? "connected" : "disconnected"),

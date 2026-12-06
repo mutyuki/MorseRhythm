@@ -342,6 +342,68 @@ describe("UI用の公開契約", () => {
 });
 
 describe("終了からの再戦", () => {
+  it("外側と中央の図形を別々に保持し、切断者を次の戦闘へ含めない", async () => {
+    const { engine, host } = setup({ maxRounds: 1 });
+    await host.actions.createRoom();
+    const first = participant(engine, "first");
+    const other = participant(engine, "other");
+    await first.actions.joinRoom("ROOM1", "残る人", "circle", "square");
+    await other.actions.joinRoom("ROOM1", "抜ける人", "triangle", "triangle");
+    await first.actions.ready();
+    await other.actions.ready();
+    await host.actions.enableHostAudio();
+    await host.actions.startBattle();
+    await first.actions.submitAttempt([]);
+    await other.actions.submitAttempt([]);
+    expect(host.getSnapshot().phase).toBe("ended");
+    other.dispose();
+    expect(
+      host
+        .getSnapshot()
+        .players.find((player) => player.displayName === "抜ける人")?.connection
+    ).toBe("offline");
+    expect((await host.actions.startBattle()).ok).toBe(true);
+    expect(host.getSnapshot().players).toHaveLength(1);
+    expect(host.getSnapshot().players[0]?.avatarCoreShape).toBe("square");
+    first.dispose();
+    expect(host.getSnapshot().availability.startBattle).toBe(false);
+  });
+
+  it("実時計を注入した戦闘は1音目の提出で演奏枠を終了しない", async () => {
+    let now = 1000;
+    const { engine, host } = setup({ now: () => now });
+    await host.actions.createRoom();
+    const player = participant(engine, "live");
+    await player.actions.joinRoom("ROOM1");
+    await player.actions.ready();
+    await host.actions.enableHostAudio();
+    await host.actions.startBattle();
+    const inputWindow = host.getSnapshot().round?.inputWindow;
+    if (!inputWindow) {
+      throw new Error("入力枠がありません");
+    }
+    const frameUnits = host.getSnapshot().round?.example?.frameUnits ?? 0;
+    expect(inputWindow.startsAtServerMonoMs - frameUnits * 125 - now).toBe(
+      2000
+    );
+    now = inputWindow.startsAtServerMonoMs + 100;
+    engine.advance(now);
+    engine.advance(now);
+    expect(
+      (await player.actions.submitAttempt([{ startMs: 0, durationMs: 125 }])).ok
+    ).toBe(true);
+    expect(host.getSnapshot().phase).toBe("perform");
+    expect(
+      (
+        await player.actions.submitAttempt([
+          { startMs: 0, durationMs: 125 },
+          { startMs: 250, durationMs: 375 },
+        ])
+      ).ok
+    ).toBe(true);
+    expect(host.getSnapshot().phase).toBe("perform");
+  });
+
   it("同じ部屋で新しいbattleを始め、席・図形・名前を保ち自動readyにする", async () => {
     const { engine, host } = setup({ maxHp: 100, maxRounds: 1 });
     await host.actions.createRoom();

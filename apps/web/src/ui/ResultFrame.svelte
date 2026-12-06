@@ -31,7 +31,7 @@
     <div class="scores">
       {#each players as player (player.playerId)}
         <div class="score">
-          <PlayerShape shape={player.avatarShape} />
+          <div class="avatar"><PlayerShape shape={player.avatarShape} coreShape={player.avatarCoreShape} /></div>
           <p class="value">{player.totalScore}</p>
           <p class="label">{player.displayName ?? player.playerId}</p>
         </div>
@@ -42,8 +42,8 @@
 </div>
 
 <style>
-  .result { position: absolute; inset: 0; display: grid; place-items: center; }
-  h1 { margin: 0; font-size: 140px; letter-spacing: 0.08em; }
+  .result { position: absolute; inset: 0; z-index: 10; background: var(--mr-bg); pointer-events: none; }
+  h1 { position: absolute; top: 70px; left: 0; right: 0; text-align: center; margin: 0; font-size: 110px; line-height: 1.2; letter-spacing: 0.08em; }
   .burst { position: absolute; inset: 0; display: grid; place-items: center; }
   .burst span {
     position: absolute;
@@ -62,15 +62,16 @@
   }
   .scores {
     position: absolute;
-    top: 360px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 32px;
-    align-items: flex-end;
+    top: 240px;
+    left: 80px;
+    right: 80px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
   }
-  .score { display: grid; place-items: center; gap: 4px; }
-  .value { margin: 0; font-size: 64px; }
+  .score { display: grid; grid-template-columns: 60px 1fr; align-items: center; gap: 0 12px; min-width: 0; }
+  .avatar { width: 60px; height: 60px; grid-row: span 2; }
+  .value { margin: 0; font-size: 42px; }
   .label { margin: 0; font-size: 16px; }
-  .total { margin: 0 0 8px; font-size: 24px; }
+  .total { grid-column: 1 / -1; margin: 12px 0 0; font-size: 28px; text-align: center; }
 </style>

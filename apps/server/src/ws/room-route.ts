@@ -67,6 +67,7 @@ interface RoomState {
   readonly room: RoomHandle;
   scheduled: ReturnType<typeof createScheduleBroadcaster> | null;
   scheduledRoundId: string | null;
+  scheduledStartsAtMs: number | null;
 }
 
 function envelope(sessionId: string) {
@@ -160,6 +161,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
       preparedRoundId: null,
       scheduled: null,
       scheduledRoundId: null,
+      scheduledStartsAtMs: null,
       connections: new Map(),
       hostDisconnectQueued: false,
       room,
@@ -234,10 +236,16 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           const timing = gameView.timing as {
             readonly phaseStartsAtServerMonoMs?: number;
           };
-          if (!state.scheduled && timing.phaseStartsAtServerMonoMs) {
+          if (
+            typeof timing.phaseStartsAtServerMonoMs === "number" &&
+            (!state.scheduled ||
+              state.scheduledStartsAtMs !== timing.phaseStartsAtServerMonoMs)
+          ) {
+            state.scheduledStartsAtMs = timing.phaseStartsAtServerMonoMs;
+            state.scheduledRoundId = null;
             state.scheduled = createScheduleBroadcaster({
               epoch: EPOCH,
-              marginMs: -1000,
+              marginMs: 0,
               nowMs: registry.now,
               startsAtServerMonoMs: timing.phaseStartsAtServerMonoMs,
             });
@@ -319,6 +327,9 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           readonly result?: {
             readonly damage: number;
             readonly hpAfter: number;
+            readonly hpBefore: number;
+            readonly denominator: number;
+            readonly includedPlayerIds: readonly string[];
             readonly resultId: string;
             readonly scores: readonly {
               readonly playerId: string;
@@ -361,6 +372,9 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           result: {
             damage: eventMessage.result.damage,
             hpAfter: eventMessage.result.hpAfter,
+            hpBefore: eventMessage.result.hpBefore,
+            denominator: eventMessage.result.denominator,
+            includedPlayerIds: eventMessage.result.includedPlayerIds,
             resultId: eventMessage.result.resultId,
             scores: eventMessage.result.scores.map((score) => ({
               counts: (score as { readonly counts?: unknown }).counts ?? {
@@ -402,19 +416,18 @@ export function createRoomService(registry: RoomRegistry): RoomService {
     return {
       onClose: (_event, ws) => {
         const socket = ws as SocketPort;
-        if (!ticket?.roomId) {
-          return;
-        }
-        const state = rooms.get(ticket.roomId);
+        const state = socketRooms.get(socket);
         if (!state) {
           return;
         }
+        const connection = state.connections.get(socket);
+        connection?.transport.dispose();
         state.connections.delete(socket);
         socketRooms.delete(socket);
-        if (ticket.role === "host") {
+        if (ticket?.role === "host") {
           state.actor.disconnectHost();
         } else {
-          const playerId = state.connections.get(socket)?.playerId;
+          const playerId = connection?.playerId;
           if (playerId) {
             state.actor.disconnectPlayer(asPlayerId(playerId));
           }
@@ -495,6 +508,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             connection = attach(state, socket, "participant", message.roomCode);
             connection.transport.send({
               avatarShape: message.avatarShape,
+              avatarCoreShape: message.avatarCoreShape ?? "circle",
               displayName: message.displayName,
               requestId,
               roomCode: message.roomCode,

@@ -5,6 +5,7 @@ export type ClientMessage =
   | { readonly requestId: number; readonly type: "create_room" }
   | {
       readonly avatarShape?: "square" | "triangle" | "circle";
+      readonly avatarCoreShape?: "square" | "triangle" | "circle";
       readonly displayName?: string;
       readonly requestId: number;
       readonly roomCode: string;

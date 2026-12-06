@@ -19,6 +19,8 @@
   let bundle = $state<Awaited<ReturnType<typeof connectRealClient>> | null>(null);
   let name = $state("");
   let shape = $state<(typeof shapes)[number]>("square");
+  let coreShape = $state<(typeof shapes)[number]>("circle");
+  const shapeNames = { square: "四角", triangle: "三角", circle: "丸" };
   let error = $state<string | null>(null);
   let joining = $state(false);
   let joined = $state(false);
@@ -32,6 +34,9 @@
   let lastScore = $state<number | null>(null);
   let submitError = $state<string | null>(null);
   let submitted = $state(false);
+  let currentRound = "";
+  let scoredRound = "";
+  let activePointer: number | null = null;
   let w1Timer: ReturnType<typeof setTimeout> | null = null;
   let scoreTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -42,7 +47,14 @@
   const pressable = $derived(view ? canPress(view) : false);
   const ended = $derived(view?.phase === "ended");
 
-  onMount(() => () => {
+  onMount(() => {
+    const leave = () => bundle?.controller.dispose();
+    const visibility = () => { if (document.hidden) cancel(); };
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+    window.removeEventListener("pagehide", leave);
+    document.removeEventListener("visibilitychange", visibility);
     if (w1Timer) {
       clearTimeout(w1Timer);
     }
@@ -52,6 +64,7 @@
     stop?.();
     stopEffects?.();
     bundle?.controller.dispose();
+    };
   });
 
   $effect(() => {
@@ -61,6 +74,14 @@
         w1Timer = null;
       }
       return;
+    }
+    const roundKey = `${view.battleId}:${view.roundId}`;
+    if (roundKey !== currentRound) {
+      currentRound = roundKey;
+      notes = [];
+      pressed = false;
+      submitted = false;
+      submitError = null;
     }
     if (w1Timer) {
       return;
@@ -85,7 +106,9 @@
     if (!current || !bundle) {
       return;
     }
-    if (current.phase === "resolve" && self?.score !== null && !scoreOverlay) {
+    const scoreKey = `${current.battleId}:${current.roundId}`;
+    if (current.phase === "resolve" && self?.score != null && scoredRound !== scoreKey) {
+      scoredRound = scoreKey;
       lastScore = self?.score ?? null;
       scoreOverlay = true;
       if (scoreTimer) {
@@ -98,6 +121,7 @@
   });
 
   async function join() {
+    if (joining || joined) return;
     const trimmed = name.trim();
     if (trimmed.length === 0) {
       error = "名前を入力してください";
@@ -111,7 +135,7 @@
         role: "participant",
         roomCode,
       });
-      const result = await connected.joinAs(trimmed, shape);
+      const result = await connected.joinAs(trimmed, shape, coreShape);
       if (!result.ok) {
         connected.controller.dispose();
         if (result.error === "INVALID_NAME") {
@@ -158,35 +182,43 @@
       return;
     }
     submitted = true;
-    void bundle.controller.submitReal(0, notes).then((result) => {
+    const sentNotes = notes;
+    void bundle.controller.submitReal(0, sentNotes).then((result) => {
+      submitted = false;
       submitError = result.ok ? null : result.error;
-      if (!result.ok) {
-        submitted = false;
-      }
+      if (result.ok && sentNotes !== notes && pressable) submit();
     });
   }
 
   function down(event: PointerEvent) {
-    event.preventDefault();
-    if (!pressable || pressed) {
+    if (!pressable || pressed || !event.isPrimary) {
       return;
     }
+    event.preventDefault();
+    activePointer = event.pointerId;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     pressed = true;
     pressStart = performance.timeOrigin + performance.now();
   }
 
   function up(event?: PointerEvent) {
-    event?.preventDefault();
+    if (event && event.pointerId !== activePointer) return;
     if (!pressed) {
       return;
     }
     pressed = false;
-    notes = [...notes, noteOf(pressStart, performance.now())];
+    activePointer = null;
+    event?.preventDefault();
+    const base = bundle?.inputStartClientMs() ?? pressStart;
+    const inputWindow = view?.round?.inputWindow;
+    const deadline = inputWindow ? base + inputWindow.endsAtServerMonoMs - inputWindow.startsAtServerMonoMs : Number.POSITIVE_INFINITY;
+    notes = [...notes, noteOf(pressStart, Math.min(performance.timeOrigin + performance.now(), deadline))];
     submit();
   }
 
   function cancel() {
     pressed = false;
+    activePointer = null;
   }
 
   function finishAtDeadline() {
@@ -194,7 +226,7 @@
       pressed = false;
       notes = [
         ...notes,
-        noteOf(pressStart, performance.timeOrigin + performance.now()),
+        noteOf(pressStart, (bundle?.inputStartClientMs() ?? pressStart) + (view?.round ? view.round.inputWindow.endsAtServerMonoMs - view.round.inputWindow.startsAtServerMonoMs : 0)),
       ];
     }
     submit();
@@ -205,15 +237,6 @@
 
 <main
   class="phone"
-  onblur={cancel}
-  onpointercancel={cancel}
-  onpointerdown={down}
-  onpointerup={up}
-  onvisibilitychange={() => {
-    if (document.visibilityState !== "visible") {
-      cancel();
-    }
-  }}
 >
   {#if !joined}
     <section class="register">
@@ -228,19 +251,27 @@
         placeholder="なまえ"
         type="text"
       />
-      <p class="outline shape-label">図形デザイン</p>
-      <div class="shapes" role="radiogroup" aria-label="図形デザイン">
+      <p class="shape-label">外側の図形</p>
+      <div class="shapes" role="radiogroup" aria-label="外側の図形">
         {#each shapes as candidate (candidate)}
           <button
             aria-checked={shape === candidate}
-            aria-label={candidate}
+            aria-label={`外側 ${shapeNames[candidate]}`}
             class:selected={shape === candidate}
             disabled={joining}
             onclick={() => (shape = candidate)}
             role="radio"
             type="button"
           >
-            <PlayerShape shape={candidate} />
+            <PlayerShape shape={candidate} {coreShape} />
+          </button>
+        {/each}
+      </div>
+      <p class="shape-label">中央の図形</p>
+      <div class="shapes" role="radiogroup" aria-label="中央の図形">
+        {#each shapes as candidate (candidate)}
+          <button aria-checked={coreShape === candidate} aria-label={`中央 ${shapeNames[candidate]}`} class:selected={coreShape === candidate} disabled={joining} onclick={() => (coreShape = candidate)} role="radio" type="button">
+            <PlayerShape {shape} coreShape={candidate} />
           </button>
         {/each}
       </div>
@@ -257,7 +288,7 @@
   {:else}
     <section class="play">
       {#if pressable && !scoreOverlay}
-        <div class:pressed class="press-face"><span>押す</span></div>
+        <button type="button" class:pressed class="press-face" onpointerdown={down} onpointerup={up} onpointercancel={cancel} onlostpointercapture={cancel} onblur={cancel}><span>押す</span></button>
       {:else if scoreOverlay}
         <p class="score">{lastScore ?? "—"}</p>
       {:else}
@@ -288,20 +319,19 @@
     max-width: 480px;
     height: 100dvh;
     margin: 0 auto;
-    padding: 4vh 5vw;
-    overflow: hidden;
+    padding: max(12px, env(safe-area-inset-top)) 20px max(12px, env(safe-area-inset-bottom));
+    overflow-y: auto;
     background: var(--mr-bg);
     color: var(--mr-ink);
     font-family: var(--mr-font);
     font-weight: var(--mr-font-weight);
-    touch-action: none;
-    user-select: none;
+    touch-action: manipulation;
   }
   .register, .play {
     display: flex;
     flex-direction: column;
-    gap: 2.2vh;
-    height: 100%;
+    gap: clamp(8px, 1.5dvh, 16px);
+    min-height: 100%;
     margin: 0;
     padding: 0;
     border: 0;
@@ -309,6 +339,9 @@
     background: var(--mr-bg);
   }
   .play { display: grid; place-items: center; }
+  .register { width: 100%; align-items: center; }
+  .register > * { flex-shrink: 0; }
+  .shape-label { margin: 0; font-size: 20px; }
   h1 { margin: 0 0 1vh; font-size: 1.6rem; }
   .outline {
     font-size: 28px;
@@ -329,7 +362,7 @@
     font-size: 24px;
     padding: 0 16px;
   }
-  .shapes { display: flex; gap: 18px; }
+  .shapes { display: flex; gap: 16px; justify-content: center; }
   .shapes button {
     width: 72px;
     height: 72px;
@@ -339,6 +372,8 @@
     background: transparent;
     border-radius: 8px;
     padding: 0;
+    box-sizing: border-box;
+    cursor: pointer;
   }
   .shapes button.selected { border-color: var(--mr-ink); }
   .join {
@@ -355,6 +390,12 @@
   .error { margin: 0; color: var(--mr-judge-miss); font-size: 16px; }
   .play { height: 100%; display: grid; place-items: center; position: relative; }
   .press-face {
+    position: relative;
+    border: 0;
+    color: var(--mr-ink);
+    font: inherit;
+    touch-action: none;
+    user-select: none;
     width: min(88vw, 46vh);
     height: min(88vw, 46vh);
     min-height: 40vh;

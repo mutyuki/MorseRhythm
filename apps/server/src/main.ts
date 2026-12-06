@@ -80,8 +80,27 @@ export function startServer(options: StartServerOptions = {}) {
   }, 200);
   tick.unref();
 
+  // TCPが閉じない回線断も検出し、切断者を再戦の対象へ残さない。
+  const awaitingPong = new Set<unknown>();
+  wss.on("connection", (socket) => {
+    socket.on("pong", () => awaitingPong.delete(socket));
+    socket.on("close", () => awaitingPong.delete(socket));
+  });
+  const heartbeat = setInterval(() => {
+    for (const socket of wss.clients) {
+      if (awaitingPong.has(socket)) {
+        socket.terminate();
+      } else {
+        awaitingPong.add(socket);
+        socket.ping();
+      }
+    }
+  }, 5000);
+  heartbeat.unref();
+
   const shutdown = () => {
     clearInterval(tick);
+    clearInterval(heartbeat);
     for (const client of wss.clients) {
       client.close(1001, "server shutting down");
     }
