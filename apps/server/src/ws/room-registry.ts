@@ -4,19 +4,23 @@ import { createRoomEngine } from "@morse/application";
 import {
   DEFAULT_BATTLE_CONFIG,
   deriveMaxHp,
-  selectQuestions,
+  selectProgressiveQuestions,
   WORDS_V1_POOL,
 } from "@morse/content";
 import type { RoomId } from "@morse/domain";
 import {
   asRoomId,
+  createFestivalScoringPolicy,
   createPattern,
-  createPrototypeCompatibleScoringPolicy,
 } from "@morse/domain";
 
 const TICKET_TTL_MS = 60_000;
 const MAX_TICKETS = 2000;
 const DEFAULT_IDLE_ROOM_TTL_MS = 15 * 60 * 1000;
+const FESTIVAL_WINDOWS = {
+  closeWindowMs: 135,
+  perfectWindowMs: 70,
+} as const;
 
 function createMonotonicClock(): () => number {
   const base = Date.now() - performance.now();
@@ -105,22 +109,16 @@ function seededRandom(seed: string): () => number {
   };
 }
 
-function createQuestions(maxRounds: number) {
+function createQuestions(maxRounds: number, contentSeed?: string | null) {
   const count = Math.min(Math.max(1, maxRounds), WORDS_V1_POOL.words.length);
-  const selected = selectQuestions("words.v1", count, {
-    next: seededRandom(DEFAULT_BATTLE_CONFIG.contentSeed ?? randomUUID()),
+  const seed = contentSeed ?? DEFAULT_BATTLE_CONFIG.contentSeed ?? randomUUID();
+  const selected = selectProgressiveQuestions("words.v1", count, {
+    next: seededRandom(seed),
   });
   if (!selected.ok) {
     throw new Error("出題を選べません");
   }
-  const easy = selected.words.filter((word) => word.difficulty === "easy");
-  const warmUp = easy.slice(0, 2);
-  const warmUpIds = new Set(warmUp.map((word) => word.id));
-  const ordered = [
-    ...warmUp,
-    ...selected.words.filter((word) => !warmUpIds.has(word.id)),
-  ];
-  return ordered.map((word) => {
+  return selected.words.map((word) => {
     const created = createPattern(word.reading, {
       barUnits: DEFAULT_BATTLE_CONFIG.barUnits,
       bpm: DEFAULT_BATTLE_CONFIG.bpm,
@@ -130,6 +128,7 @@ function createQuestions(maxRounds: number) {
       throw new Error(`譜面を作れません: ${word.id}`);
     }
     return {
+      difficulty: word.difficulty,
       displayReading: word.reading,
       displayText: word.text,
       frameUnits: created.pattern.frameUnits,
@@ -146,28 +145,31 @@ function createEngine(
   roomCode: string,
   audioReady: { value: boolean },
   now: () => number,
-  config: { readonly maxHp: number; readonly maxRounds: number }
+  config: {
+    readonly contentSeed?: string | null;
+    readonly maxHp: number;
+    readonly maxRounds: number;
+  }
 ): RoomEngine {
   return createRoomEngine({
     audio: { isReady: () => audioReady.value },
     bpm: DEFAULT_BATTLE_CONFIG.bpm,
-    collectGraceMs: 800,
+    collectGraceMs: 450,
     scheduleLeadMs: 500,
     epoch: 1,
     maxHp: config.maxHp,
     maxPlayers: DEFAULT_BATTLE_CONFIG.maxPlayers,
     maxRounds: config.maxRounds,
     now,
-    questions: createQuestions(config.maxRounds),
+    questions: createQuestions(config.maxRounds, config.contentSeed),
     roomCode,
     roomId,
     scoreMax: DEFAULT_BATTLE_CONFIG.scoreMax,
-    scoring: createPrototypeCompatibleScoringPolicy(),
-    selectQuestions: () => createQuestions(config.maxRounds),
-    windows: {
-      closeWindowMs: DEFAULT_BATTLE_CONFIG.closeWindowMs,
-      perfectWindowMs: DEFAULT_BATTLE_CONFIG.perfectWindowMs,
-    },
+    scoring: createFestivalScoringPolicy(),
+    selectQuestions: () =>
+      createQuestions(config.maxRounds, config.contentSeed),
+    useComboSyncDamage: true,
+    windows: FESTIVAL_WINDOWS,
   });
 }
 
@@ -184,6 +186,7 @@ function normalizePositiveInt(
 }
 
 export interface CreateRoomRegistryOptions {
+  readonly contentSeed?: string;
   readonly idleRoomTtlMs?: number;
   readonly maxHp?: number;
   readonly maxRounds?: number;
@@ -223,7 +226,11 @@ export function createRoomRegistry(
     const audioReady = { value: false };
     const room: RoomHandle = {
       code,
-      engine: createEngine(roomId, code, audioReady, now, { maxHp, maxRounds }),
+      engine: createEngine(roomId, code, audioReady, now, {
+        contentSeed: options.contentSeed ?? null,
+        maxHp,
+        maxRounds,
+      }),
       roomId,
       setAudioReady: (ready) => {
         audioReady.value = ready;

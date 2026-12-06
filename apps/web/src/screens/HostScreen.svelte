@@ -72,6 +72,9 @@
   let disconnected = $state(false);
   let damage = $state<number | null>(null);
   let denominator = $state<number | null>(null);
+  let comboStreak = $state<number | undefined>(undefined);
+  let damageMultiplier = $state<number | undefined>(undefined);
+  let syncBonus = $state<boolean | undefined>(undefined);
   let counts = $state<JudgementCounts | null>(null);
   let hpb = $state<number | null>(null);
 
@@ -327,6 +330,9 @@
     beams = [];
     damage = null;
     denominator = null;
+    comboStreak = undefined;
+    damageMultiplier = undefined;
+    syncBonus = undefined;
     counts = null;
     hpb = null;
     returnAtMs = null;
@@ -440,6 +446,9 @@
     if (event.type === "round_resolved") {
       damage = event.result.damage;
       denominator = event.result.denominator ?? event.result.scores.length;
+      comboStreak = event.result.comboStreak;
+      damageMultiplier = event.result.damageMultiplier;
+      syncBonus = event.result.syncBonus;
       hpb = event.result.hpBefore;
       returnHpAfter = event.result.hpAfter;
       returnBeatMs = 60_000 / (view?.round?.bpm ?? 120);
@@ -474,6 +483,15 @@
         nextCallout = `${perfectStreak}連続パーフェクト！`;
       } else if (allPerfect) {
         nextCallout = "全員パーフェクト！";
+      } else if (
+        event.result.syncBonus &&
+        (event.result.comboStreak ?? 0) >= 2
+      ) {
+        nextCallout = `${event.result.comboStreak}コンボ・シンクロ！`;
+      } else if (event.result.syncBonus) {
+        nextCallout = "シンクロボーナス！";
+      } else if ((event.result.comboStreak ?? 0) >= 2) {
+        nextCallout = `${event.result.comboStreak}コンボ！`;
       } else if (event.result.damage >= 80) {
         nextCallout = "大ダメージ！";
       }
@@ -688,9 +706,20 @@
       {/if}
 
       {#if example && !returning && (scene === "example" || scene === "perform" || scene === "collect")}
-        <p class={['reading', { active: scene !== "example" }]}>
-          {example.reading}
-        </p>
+        {@const hasKanji = Boolean(example.displayText && example.displayText !== example.reading)}
+        <div class={['reading', { active: scene !== "example" }]}>
+          {#if example.difficulty}
+            <span class={['difficulty-badge', `diff-${example.difficulty}`]}>
+              {example.difficulty === "easy" ? "初級" : "中級"}
+            </span>
+          {/if}
+          {#if hasKanji}
+            <span class="word-main">{example.displayText}</span>
+            <span class="word-furigana">（{example.reading}）</span>
+          {:else}
+            <span class="word-main">{example.reading}</span>
+          {/if}
+        </div>
         <div class="strip">
           <MorseSymbolStrip
             karaokeIndex={scene === "perform" || scene === "collect" ? activeNotes : -1}
@@ -704,7 +733,7 @@
 
       {#if damage !== null}
         {#key returnAtMs}
-          <p class="damage">{damageText(damage, denominator)}</p>
+          <p class="damage">{damageText(damage, denominator, { comboStreak, damageMultiplier, syncBonus })}</p>
         {/key}
       {/if}
       {#if counts}
@@ -840,6 +869,8 @@
 
     {#if scene === "ended" && !returning && !returnedToLobby}
       <ResultFrame
+        battleSummary={view.battleSummary}
+        maxRounds={view.battleSummary?.maxRounds}
         outcome={resultLabel(view.outcome, disconnected)}
         players={players.map((player) => ({
           ...player,
@@ -1296,6 +1327,9 @@
     top: 486px;
     margin: 0;
     z-index: 4;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 12px;
     font-size: 48px;
     line-height: 1;
     color: var(--mr-ink);
@@ -1306,6 +1340,35 @@
     text-shadow:
       0 0 18px rgba(255, 240, 30, 0.65),
       0 2px 10px rgba(0, 0, 0, 0.85);
+  }
+  .difficulty-badge {
+    align-self: center;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 20px;
+    line-height: 1.1;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+    text-shadow: none;
+  }
+  .difficulty-badge.diff-easy {
+    border: 2px solid color-mix(in srgb, var(--mr-player) 80%, transparent);
+    background: color-mix(in srgb, var(--mr-player) 16%, rgba(0, 0, 0, 0.78));
+    color: var(--mr-player);
+  }
+  .difficulty-badge.diff-normal {
+    border: 2px solid color-mix(in srgb, var(--mr-enemy) 85%, transparent);
+    background: color-mix(in srgb, var(--mr-enemy) 18%, rgba(0, 0, 0, 0.78));
+    color: var(--mr-enemy);
+  }
+  .word-main {
+    font-size: 48px;
+    line-height: 1;
+  }
+  .word-furigana {
+    font-size: 28px;
+    line-height: 1;
+    opacity: 0.88;
   }
   .strip { position: absolute; inset: 0; pointer-events: none; }
   .damage {

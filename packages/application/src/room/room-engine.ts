@@ -14,6 +14,7 @@ import {
   asPlayerId,
   asRoundId,
   asServerMonoMs,
+  calculateComboSyncRound,
   createFixedDifficultyPolicy,
   createSharedAssignmentPolicy,
 } from "@morse/domain";
@@ -21,6 +22,8 @@ import {
 import type {
   AvatarShape,
   BattlePhase,
+  BattleRank,
+  BattleSummaryView,
   GameView,
   PlayerView,
   SubmissionState,
@@ -41,6 +44,7 @@ import { applyCommand } from "./reducer.ts";
 import { checkStartConditions } from "./start-conditions.ts";
 
 export interface RoomQuestion {
+  readonly difficulty?: "easy" | "normal";
   readonly displayReading?: string;
   readonly displayText?: string;
   readonly frameUnits: number;
@@ -69,6 +73,8 @@ export interface RoomEngineOptions {
   readonly scoreMax: number;
   readonly scoring: ScoringPolicy;
   readonly selectQuestions?: () => readonly RoomQuestion[];
+  /** combo-sync.v1（コンボ・シンクロ・放置ガード）ダメージ計算を有効化する。 */
+  readonly useComboSyncDamage?: boolean;
   readonly windows: ScoringWindows;
 }
 
@@ -139,14 +145,24 @@ interface RoundSchedule {
 interface EngineState {
   assignments: ReadonlyMap<PlayerId, Assignment>;
   battle: BattleState | null;
+  comboStreak: number;
   eligible: readonly PlayerId[];
   lastInputCounts: Map<PlayerId, number>;
   lastScores: ReadonlyMap<PlayerId, number>;
+  maxComboStreak: number;
+  perfectNotes: number;
   revision: number;
   roundIndex: number;
   schedule: RoundSchedule | null;
   started: boolean;
   submissions: Map<PlayerId, ScoreBreakdown>;
+  totalNotes: number;
+}
+
+interface RoundComboMeta {
+  readonly comboStreak: number;
+  readonly damageMultiplier: number;
+  readonly syncBonus: boolean;
 }
 
 const EMPTY_ACCOMPANIMENT = {
@@ -169,6 +185,25 @@ function outcomeOf(
     return "lost";
   }
   return "ended";
+}
+
+function rankOf(
+  outcome: "won" | "lost" | "ended" | null,
+  teamPerfectRate: number
+): BattleRank {
+  if (outcome === "won") {
+    if (teamPerfectRate >= 85) {
+      return "S";
+    }
+    if (teamPerfectRate >= 65) {
+      return "A";
+    }
+    if (teamPerfectRate >= 45) {
+      return "B";
+    }
+    return "C";
+  }
+  return teamPerfectRate >= 70 ? "B" : "C";
 }
 
 function emptyView(
@@ -245,14 +280,18 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
   let state: EngineState = {
     assignments: new Map(),
     battle: null,
+    comboStreak: 0,
     eligible: [],
     lastScores: new Map(),
+    maxComboStreak: 0,
+    perfectNotes: 0,
     revision: 0,
     roundIndex: 0,
     schedule: null,
     started: false,
     submissions: new Map(),
     lastInputCounts: new Map(),
+    totalNotes: 0,
   };
 
   const send = (session: Session, message: ServerMessage) => {
@@ -383,6 +422,24 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       return "INVALID_PHASE";
     })();
 
+    const battleSummary: BattleSummaryView | undefined =
+      state.battle?.phase === "ended"
+        ? (() => {
+            const teamPerfectRate =
+              state.totalNotes > 0
+                ? Math.round((state.perfectNotes / state.totalNotes) * 100)
+                : 0;
+            const outcome = outcomeOf(state.battle);
+            return {
+              completedRounds: state.battle.progress.completedRounds,
+              maxComboStreak: state.maxComboStreak,
+              maxRounds: state.battle.progress.maxRounds,
+              rank: rankOf(outcome, teamPerfectRate),
+              teamPerfectRate,
+            };
+          })()
+        : undefined;
+
     return {
       ...base,
       availability: {
@@ -417,6 +474,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       },
       availabilityReasons: startReason ? { startBattle: startReason } : {},
       battleId: state.started ? currentBattleId() : null,
+      ...(battleSummary ? { battleSummary } : {}),
       boss: {
         bossId: "boss",
         hp: displayBossHp,
@@ -455,6 +513,12 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
               bpm: options.bpm,
               completedRounds: progress.completedRounds,
               example: {
+                ...(question.difficulty
+                  ? { difficulty: question.difficulty }
+                  : {}),
+                ...(question.displayText
+                  ? { displayText: question.displayText }
+                  : {}),
                 frameUnits: pattern.frameUnits,
                 notes: pattern.notes.map((note) => ({
                   durationUnits: note.durationUnits,
@@ -686,7 +750,8 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     roundId: RoundId,
     included: readonly PlayerId[],
     excluded: readonly PlayerId[],
-    scores: readonly number[]
+    scores: readonly number[],
+    comboMeta?: RoundComboMeta
   ): ServerMessage => {
     const damage = result.lastResolution?.damage ?? {
       denominator: 1,
@@ -701,6 +766,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         eventId: result.lastResolution?.resultId ?? "round-result",
         occurredAtServerMonoMs: asServerMonoMs(state.revision),
         result: {
+          ...(comboMeta ?? {}),
           damage: Number((damage.numerator / damage.denominator).toFixed(1)),
           denominator: scores.length,
           excludedPlayerIds: excluded,
@@ -761,6 +827,59 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     }
   };
 
+  const tallyRoundNotes = (
+    included: readonly PlayerId[]
+  ): { readonly perfect: number; readonly total: number } => {
+    let perfect = 0;
+    let total = 0;
+    for (const playerId of included) {
+      const breakdown = state.submissions.get(playerId);
+      if (breakdown) {
+        perfect += breakdown.perfect;
+        total += breakdown.perfect + breakdown.close + breakdown.miss;
+        continue;
+      }
+      const assignment = state.assignments.get(playerId);
+      const question = assignment
+        ? activeQuestions.find(
+            (candidate) => candidate.questionId === assignment.questionId
+          )
+        : undefined;
+      total += question?.pattern.notes.length ?? 0;
+    }
+    return { perfect, total };
+  };
+
+  const computeRoundCombo = (scores: readonly number[]) => {
+    if (!options.useComboSyncDamage) {
+      return { ok: true as const, value: null };
+    }
+    const comboResult = calculateComboSyncRound({
+      maxScore: options.scoreMax,
+      prevComboStreak: state.comboStreak,
+      scores,
+    });
+    if (!comboResult.ok) {
+      return { ok: false as const };
+    }
+    return {
+      ok: true as const,
+      value: {
+        damage: comboResult.damage,
+        meta: {
+          comboStreak: comboResult.nextComboStreak,
+          damageMultiplier:
+            Math.round(
+              (comboResult.multiplier.numerator * 100) /
+                comboResult.multiplier.denominator
+            ) / 100,
+          syncBonus: comboResult.syncBonus,
+        },
+        nextComboStreak: comboResult.nextComboStreak,
+      },
+    };
+  };
+
   const resolveCurrentRound = () => {
     const roundId = state.battle?.roundId;
     if (!(state.battle && roundId)) {
@@ -779,7 +898,12 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     const scores = included.map(
       (playerId) => state.submissions.get(playerId)?.score ?? 0
     );
+    const combo = computeRoundCombo(scores);
+    if (!combo.ok) {
+      return;
+    }
     const result = runCommand(state.battle, {
+      ...(combo.value ? { damageOverride: combo.value.damage } : {}),
       revision: state.battle.revision + 1,
       roundId,
       scores,
@@ -789,16 +913,27 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       return;
     }
 
+    const roundNotes = tallyRoundNotes(included);
+    const nextComboStreak = combo.value?.nextComboStreak ?? state.comboStreak;
     const lastScores = applyRoundScores(included, scores);
     const resolvedEvent = buildResolvedEvent(
       result,
       roundId,
       included,
       excluded,
-      scores
+      scores,
+      combo.value?.meta
     );
 
-    state = { ...state, battle: result, lastScores };
+    state = {
+      ...state,
+      battle: result,
+      comboStreak: nextComboStreak,
+      lastScores,
+      maxComboStreak: Math.max(state.maxComboStreak, nextComboStreak),
+      perfectNotes: state.perfectNotes + roundNotes.perfect,
+      totalNotes: state.totalNotes + roundNotes.total,
+    };
     const ongoing = result.progress.outcome === "ongoing";
     broadcast();
     for (const session of sessions.values()) {
@@ -1006,13 +1141,17 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           ...state,
           assignments: new Map(),
           battle: started,
+          comboStreak: 0,
           eligible: [],
           lastInputCounts: new Map(),
           lastScores: new Map(),
+          maxComboStreak: 0,
+          perfectNotes: 0,
           roundIndex: 0,
           schedule: null,
           started: true,
           submissions: new Map(),
+          totalNotes: 0,
         };
         prepareRound();
         reply(session, message.requestId);
@@ -1225,13 +1364,17 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       ...state,
       assignments: new Map(),
       battle: null,
+      comboStreak: 0,
       eligible: [],
       lastInputCounts: new Map(),
       lastScores: new Map(),
+      maxComboStreak: 0,
+      perfectNotes: 0,
       roundIndex: 0,
       schedule: null,
       started: false,
       submissions: new Map(),
+      totalNotes: 0,
     };
     broadcast();
   };
@@ -1297,13 +1440,17 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       ...state,
       assignments: new Map(),
       battle: null,
+      comboStreak: 0,
       eligible: [],
       lastInputCounts: new Map(),
       lastScores: new Map(),
+      maxComboStreak: 0,
+      perfectNotes: 0,
       roundIndex: 0,
       schedule: null,
       started: false,
       submissions: new Map(),
+      totalNotes: 0,
     };
     broadcast();
     return evictedCount;

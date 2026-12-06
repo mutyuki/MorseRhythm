@@ -42,7 +42,7 @@ export interface SocketHandlers {
 }
 
 const EPOCH = 1;
-const COLLECT_WINDOW_GRACE_MS = 850;
+const COLLECT_WINDOW_GRACE_MS = 500;
 
 /** 部屋ごとに異なる戦闘ID。他部屋の提出を区別するために使う。 */
 function battleIdOf(roomId: string): string {
@@ -490,7 +490,9 @@ export function createRoomService(
         const eventMessage = engineMessage.event as {
           readonly battleId?: string;
           readonly result?: {
+            readonly comboStreak?: number;
             readonly damage: number;
+            readonly damageMultiplier?: number;
             readonly hpAfter: number;
             readonly hpBefore: number;
             readonly denominator: number;
@@ -500,6 +502,7 @@ export function createRoomService(
               readonly playerId: string;
               readonly score: number;
             }[];
+            readonly syncBonus?: boolean;
           };
           readonly roundId?: string;
           readonly type?: string;
@@ -539,7 +542,13 @@ export function createRoomService(
         }
         const resolved = {
           result: {
+            ...(typeof eventMessage.result.comboStreak === "number"
+              ? { comboStreak: eventMessage.result.comboStreak }
+              : {}),
             damage: eventMessage.result.damage,
+            ...(typeof eventMessage.result.damageMultiplier === "number"
+              ? { damageMultiplier: eventMessage.result.damageMultiplier }
+              : {}),
             hpAfter: eventMessage.result.hpAfter,
             hpBefore: eventMessage.result.hpBefore,
             denominator: eventMessage.result.denominator,
@@ -555,6 +564,9 @@ export function createRoomService(
               playerId: asPlayerId(score.playerId),
               score: score.score,
             })),
+            ...(typeof eventMessage.result.syncBonus === "boolean"
+              ? { syncBonus: eventMessage.result.syncBonus }
+              : {}),
           },
           type: "round_resolved",
           battleId: asBattleId(eventBattleId),

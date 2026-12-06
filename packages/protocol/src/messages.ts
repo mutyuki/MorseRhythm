@@ -169,10 +169,13 @@ export interface ResolvedScoreDetail extends ResolvedScore {
 
 export interface RoundResolvedMessage extends MessageEnvelope, BattleScope {
   readonly result: {
+    readonly comboStreak?: number;
     readonly damage: number;
+    readonly damageMultiplier?: number;
     readonly hpAfter: number;
     readonly resultId: string;
     readonly scores: readonly ResolvedScoreDetail[];
+    readonly syncBonus?: boolean;
   };
   readonly type: "round_resolved";
 }

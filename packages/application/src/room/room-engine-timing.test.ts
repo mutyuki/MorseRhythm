@@ -150,6 +150,7 @@ function setupScored(
     readonly collectGraceMs?: number;
     readonly maxHp?: number;
     readonly maxRounds?: number;
+    readonly useComboSyncDamage?: boolean;
   } = {}
 ) {
   const created = createPattern("ねこ", {
@@ -177,6 +178,9 @@ function setupScored(
     maxRounds: overrides.maxRounds ?? 3,
     now: () => now,
     questions: [0, 1, 2].map((index) => ({
+      difficulty: index === 0 ? ("easy" as const) : ("normal" as const),
+      displayReading: "ねこ",
+      displayText: "猫",
       frameUnits: created.pattern.frameUnits,
       pattern: created.pattern,
       patternId: `w${index + 1}`,
@@ -188,13 +192,19 @@ function setupScored(
     scheduleLeadMs: 0,
     scoreMax: 100,
     scoring: createPrototypeCompatibleScoringPolicy(),
+    ...(overrides.useComboSyncDamage === undefined
+      ? {}
+      : { useComboSyncDamage: overrides.useComboSyncDamage }),
     windows: { closeWindowMs: 100, perfectWindowMs: 50 },
   });
   const host = engine.connect("host");
   const hostSnapshots: GameView[] = [];
+  const hostEvents: PresentationEvent[] = [];
   host.subscribe((message: ServerMessage) => {
     if (message.type === "snapshot") {
       hostSnapshots.push(message.snapshot as GameView);
+    } else if (message.type === "event") {
+      hostEvents.push(message.event as PresentationEvent);
     }
   });
   host.send({ requestId: 1, type: "create_room" });
@@ -251,6 +261,7 @@ function setupScored(
     engine,
     exactPlayed,
     host,
+    hostEvents,
     hostSnapshots,
     joinPlayer,
     setAudioReady: (value: boolean) => {
@@ -523,5 +534,148 @@ describe("RoomEngine P0 修正（collect確定・デッドロック・席あふ�
     });
     expect(findPlayer(p1.playerId)?.submission).toBe("submitted");
     expect(findPlayer(late.playerId)?.submission).toBe("excluded");
+  });
+
+  it("combo-sync.v1 と battleSummary・漢字表示・難易度バッジ・再戦リセットが連動する", () => {
+    const {
+      advanceTo,
+      exactPlayed,
+      host,
+      hostEvents,
+      hostSnapshots,
+      joinPlayer,
+    } = setupScored({
+      collectGraceMs: 100,
+      maxHp: 240,
+      maxRounds: 3,
+      useComboSyncDamage: true,
+    });
+    const p1 = joinPlayer("p1", "あかり");
+    const p2 = joinPlayer("p2", "ぼたん");
+    host.send({ requestId: 20, type: "start_battle" });
+
+    // Round 1: displayText / difficulty が example に載る
+    const r1Snap = hostSnapshots.at(-1);
+    expect(r1Snap?.round?.example?.displayText).toBe("猫");
+    expect(r1Snap?.round?.example?.difficulty).toBe("easy");
+
+    // Round 1 完走: 2人満点 -> comboStreak=1, syncBonus=true, multiplier=1.15 -> damage=115, hpAfter=125
+    advanceTo(3000);
+    advanceTo(7000);
+    p1.port.send({
+      attemptId: "r1-p1",
+      epoch: 1,
+      played: exactPlayed,
+      playerId: p1.playerId,
+      requestId: 30,
+      roundId: asRoundId("round-1"),
+      type: "submit_attempt",
+    });
+    p2.port.send({
+      attemptId: "r1-p2",
+      epoch: 1,
+      played: exactPlayed,
+      playerId: p2.playerId,
+      requestId: 31,
+      roundId: asRoundId("round-1"),
+      type: "submit_attempt",
+    });
+    advanceTo(11_000);
+    advanceTo(11_100);
+
+    const r1Resolved = hostEvents.find(
+      (event) => event.type === "round_resolved" && event.roundId === "round-1"
+    );
+    expect(r1Resolved?.type).toBe("round_resolved");
+    if (r1Resolved?.type === "round_resolved") {
+      expect(r1Resolved.result.damage).toBe(115);
+      expect(r1Resolved.result.hpAfter).toBe(125);
+      expect(r1Resolved.result.comboStreak).toBe(1);
+      expect(r1Resolved.result.damageMultiplier).toBe(1.15);
+      expect(r1Resolved.result.syncBonus).toBe(true);
+    }
+
+    // Round 2: normal 難易度・2コンボ(1.1) × シンクロ(1.15) = 1.265 -> damage=126.5 -> HP 0 で撃破！
+    const r2Snap = hostSnapshots.at(-1);
+    expect(r2Snap?.round?.example?.difficulty).toBe("normal");
+    const r2Start = r2Snap?.timing.phaseStartsAtServerMonoMs ?? 0;
+    advanceTo(r2Start + 2000);
+    advanceTo(r2Start + 6000);
+    p1.port.send({
+      attemptId: "r2-p1",
+      epoch: 1,
+      played: exactPlayed,
+      playerId: p1.playerId,
+      requestId: 32,
+      roundId: asRoundId("round-2"),
+      type: "submit_attempt",
+    });
+    p2.port.send({
+      attemptId: "r2-p2",
+      epoch: 1,
+      played: exactPlayed,
+      playerId: p2.playerId,
+      requestId: 33,
+      roundId: asRoundId("round-2"),
+      type: "submit_attempt",
+    });
+    advanceTo(r2Start + 10_000);
+    advanceTo(r2Start + 10_100);
+
+    const r2Resolved = hostEvents.find(
+      (event) => event.type === "round_resolved" && event.roundId === "round-2"
+    );
+    if (r2Resolved?.type === "round_resolved") {
+      expect(r2Resolved.result.damage).toBe(126.5);
+      expect(r2Resolved.result.hpAfter).toBe(0);
+      expect(r2Resolved.result.comboStreak).toBe(2);
+      expect(r2Resolved.result.damageMultiplier).toBe(1.27);
+      expect(r2Resolved.result.syncBonus).toBe(true);
+    }
+
+    const ended = hostSnapshots.at(-1);
+    expect(ended?.phase).toBe("ended");
+    expect(ended?.outcome).toBe("won");
+    expect(ended?.battleSummary).toEqual({
+      completedRounds: 2,
+      maxComboStreak: 2,
+      maxRounds: 3,
+      rank: "S",
+      teamPerfectRate: 100,
+    });
+
+    // 再戦すると comboStreak / battleSummary がリセットされる
+    host.send({ requestId: 40, type: "start_battle" });
+    const rematchSnap = hostSnapshots.at(-1);
+    expect(rematchSnap?.phase).toBe("count_in");
+    expect(rematchSnap?.battleSummary).toBeUndefined();
+  });
+
+  it("敗北時は battleSummary が teamPerfectRate に応じたランク（C / B）を返す", () => {
+    const { advanceTo, host, hostSnapshots, joinPlayer } = setupScored({
+      collectGraceMs: 100,
+      maxHp: 500,
+      maxRounds: 1,
+      useComboSyncDamage: true,
+    });
+    joinPlayer("p1", "あかり");
+    host.send({ requestId: 20, type: "start_battle" });
+
+    // 未提出のまま締切 -> 0%・敗北・ランク C
+    advanceTo(3000);
+    advanceTo(7000);
+    advanceTo(11_000);
+    advanceTo(11_100);
+
+    const ended = hostSnapshots.at(-1);
+    expect(ended?.phase).toBe("ended");
+    expect(ended?.outcome).toBe("lost");
+    expect(ended?.battleSummary).toEqual({
+      completedRounds: 1,
+      maxComboStreak: 0,
+      maxRounds: 1,
+      rank: "C",
+      teamPerfectRate: 0,
+    });
   });
 });
