@@ -10,21 +10,23 @@
   } = $props();
 
   let active = $state<{ id: number; verdict: JudgeVerdict } | null>(null);
+  let lastSeenId = -1;
 
   $effect(() => {
     if (!verdict || eventId === undefined) {
       return;
     }
     const next = verdict === "missed" ? "miss" : verdict;
-    if (active && active.id > eventId) {
+    if (eventId <= lastSeenId) {
       return;
     }
+    lastSeenId = eventId;
     active = { id: eventId, verdict: next };
     const duration =
       verdict === "missed" ? 1200 : JUDGE_DURATIONS[next];
     const id = eventId;
     const timer = setTimeout(() => {
-      if (active?.id === id) {
+      if (lastSeenId === id) {
         active = null;
       }
     }, duration);

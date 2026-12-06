@@ -73,25 +73,29 @@ export function createOscillatorRenderer(
       if (!spec) {
         return;
       }
+      const duration = click.durationSeconds ?? spec.durationSeconds;
+      const now = Math.max(0, context.currentTime);
+      if (click.atAudioSeconds + duration <= now) {
+        return;
+      }
+      const startAt = Math.max(now, click.atAudioSeconds);
+      const endAt = Math.max(startAt + 0.01, click.atAudioSeconds + duration);
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       oscillator.type = spec.type;
-      oscillator.frequency.setValueAtTime(spec.frequency, click.atAudioSeconds);
+      oscillator.frequency.setValueAtTime(spec.frequency, startAt);
       if (spec.endFrequency) {
         oscillator.frequency.exponentialRampToValueAtTime(
           spec.endFrequency,
-          click.atAudioSeconds + spec.durationSeconds
+          endAt
         );
       }
-      gain.gain.setValueAtTime(spec.gain, click.atAudioSeconds);
-      gain.gain.exponentialRampToValueAtTime(
-        0.0001,
-        click.atAudioSeconds + spec.durationSeconds
-      );
+      gain.gain.setValueAtTime(spec.gain, startAt);
+      gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
       oscillator.connect(gain);
       gain.connect(context.destination);
-      oscillator.start(click.atAudioSeconds);
-      oscillator.stop(click.atAudioSeconds + spec.durationSeconds);
+      oscillator.start(startAt);
+      oscillator.stop(endAt);
       oscillator.onended = () => {
         const index = nodes.indexOf(oscillator);
         if (index >= 0) {

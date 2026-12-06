@@ -141,6 +141,10 @@ export function createAudioOutput(
               exampleOptions.startsAtAudioSeconds +
               note.startUnits * secondsPerUnit,
             atUnits: note.startUnits,
+            durationSeconds: Math.max(
+              0.05,
+              note.durationUnits * secondsPerUnit - 0.015
+            ),
             role: "example",
           },
           soundMap

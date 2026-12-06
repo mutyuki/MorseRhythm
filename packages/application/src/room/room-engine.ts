@@ -59,6 +59,7 @@ export interface RoomEngineOptions {
   readonly scheduleLeadMs?: number;
   readonly scoreMax: number;
   readonly scoring: ScoringPolicy;
+  readonly selectQuestions?: () => readonly RoomQuestion[];
   readonly windows: ScoringWindows;
 }
 
@@ -203,6 +204,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
   const difficultyPolicyId =
     options.difficultyPolicyId ?? createFixedDifficultyPolicy().id;
 
+  let activeQuestions: readonly RoomQuestion[] = options.questions;
   let audioEnabled = false;
   let state: EngineState = {
     assignments: new Map(),
@@ -266,7 +268,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       role === "host" ? [...state.assignments.values()][0] : undefined;
     const viewAssignment = assignment ?? hostAssignment ?? null;
     const question = viewAssignment
-      ? options.questions.find(
+      ? activeQuestions.find(
           (candidate) => candidate.questionId === viewAssignment.questionId
         )
       : undefined;
@@ -326,7 +328,8 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           participant?.session.connected === true,
         submitAttempt:
           role === "participant" &&
-          state.battle?.phase === "perform" &&
+          (state.battle?.phase === "perform" ||
+            state.battle?.phase === "collect") &&
           participant?.session.connected === true &&
           state.eligible.includes(participant.playerId),
       },
@@ -479,7 +482,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         difficultyPolicyId,
         epoch: options.epoch,
         players: eligible,
-        questions: options.questions.map((question) => ({
+        questions: activeQuestions.map((question) => ({
           frameUnits: question.frameUnits,
           patternId: question.patternId,
           questionId: question.questionId,
@@ -505,7 +508,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
     const frameUnits = Math.max(
       ...eligible.map((playerId) => {
         const assignment = assignmentResult.assignments.get(playerId);
-        const question = options.questions.find(
+        const question = activeQuestions.find(
           (candidate) => candidate.questionId === assignment?.questionId
         );
         return question?.frameUnits ?? 32;
@@ -538,6 +541,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         phase: options.now ? "count_in" : "perform",
       },
       eligible,
+      lastInputCounts: new Map(),
       roundIndex: state.roundIndex + 1,
       schedule,
       submissions: new Map(),
@@ -760,6 +764,9 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         }
         const restarting = state.battle?.phase === "ended";
         if (restarting) {
+          if (options.selectQuestions) {
+            activeQuestions = options.selectQuestions();
+          }
           for (const [id, participant] of participants) {
             if (!participant.session.connected) {
               participants.delete(id);
@@ -823,7 +830,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           return;
         }
         const { battle } = state;
-        if (battle?.phase !== "perform") {
+        if (battle?.phase !== "perform" && battle?.phase !== "collect") {
           reply(session, message.requestId, "INVALID_PHASE");
           return;
         }
@@ -843,7 +850,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
                 Number.isFinite(note.startMs) &&
                 Number.isFinite(note.durationMs)
               ) ||
-              note.startMs < 0 ||
+              note.startMs < -Math.max(500, options.windows.closeWindowMs) ||
               note.durationMs < 0 ||
               note.startMs > windowMs + 1000 ||
               note.durationMs > windowMs + 1000
@@ -854,7 +861,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           }
         }
         const assignment = state.assignments.get(participant.playerId);
-        const question = options.questions.find(
+        const question = activeQuestions.find(
           (candidate) => candidate.questionId === assignment?.questionId
         );
         if (!question) {
@@ -874,27 +881,26 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         const previousCount =
           state.lastInputCounts.get(participant.playerId) ?? 0;
         if (message.played.length > previousCount) {
-          const verdict = scored.score.judgments.find(
-            (judgment) => judgment.inputIndex === message.played.length - 1
-          )?.verdict;
-          if (verdict) {
-            send(session, {
-              event: {
-                battleId: currentBattleId(),
-                epoch: options.epoch,
-                eventId: `note-${participant.playerId}-${state.battle?.roundId ?? ""}-${message.played.length}`,
-                inputSequence: message.played.length,
-                occurredAtServerMonoMs: asServerMonoMs(now()),
-                playerId: participant.playerId,
-                revision: state.revision,
-                roundId: state.battle?.roundId ?? null,
-                serverMonoMs: asServerMonoMs(now()),
-                type: "note_judged",
-                verdict,
-              } as never,
-              type: "event",
-            });
-          }
+          const verdict =
+            scored.score.judgments.find(
+              (judgment) => judgment.inputIndex === message.played.length - 1
+            )?.verdict ?? "miss";
+          send(session, {
+            event: {
+              battleId: currentBattleId(),
+              epoch: options.epoch,
+              eventId: `note-${participant.playerId}-${state.battle?.roundId ?? ""}-${message.played.length}`,
+              inputSequence: message.played.length,
+              occurredAtServerMonoMs: asServerMonoMs(now()),
+              playerId: participant.playerId,
+              revision: state.revision,
+              roundId: state.battle?.roundId ?? null,
+              serverMonoMs: asServerMonoMs(now()),
+              type: "note_judged",
+              verdict,
+            } as never,
+            type: "event",
+          });
         }
         state.lastInputCounts.set(participant.playerId, message.played.length);
         reply(session, message.requestId);

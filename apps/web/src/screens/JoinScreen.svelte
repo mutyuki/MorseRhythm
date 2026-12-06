@@ -35,6 +35,7 @@
   let submitError = $state<string | null>(null);
   let submitted = $state(false);
   let currentRound = "";
+  let flushedCollectRound = "";
   let scoredRound = "";
   let activePointer: number | null = null;
   let w1Timer: ReturnType<typeof setTimeout> | null = null;
@@ -45,7 +46,6 @@
   );
   const reason = $derived(view ? waitReasonOf(view, hostDisconnected) : "wait");
   const pressable = $derived(view ? canPress(view) : false);
-  const ended = $derived(view?.phase === "ended");
 
   onMount(() => {
     const leave = () => bundle?.controller.dispose();
@@ -68,6 +68,13 @@
   });
 
   $effect(() => {
+    if (view?.phase === "collect" && !submitted && (notes.length > 0 || pressed)) {
+      const collectKey = `${view.battleId}:${view.roundId}`;
+      if (flushedCollectRound !== collectKey) {
+        flushedCollectRound = collectKey;
+        finishAtDeadline();
+      }
+    }
     if (!bundle || !view || view.phase !== "perform" || !view.round) {
       if (w1Timer) {
         clearTimeout(w1Timer);
@@ -88,7 +95,7 @@
     }
     const start = bundle.inputStartClientMs();
     const window = view.round.inputWindow;
-    const startAt = start ?? performance.now();
+    const startAt = start ?? performance.timeOrigin + performance.now();
     const wait = Math.max(
       0,
       startAt +
@@ -169,11 +176,35 @@
     }
   }
 
+  async function reconnect() {
+    if (joining) return;
+    if (w1Timer) {
+      clearTimeout(w1Timer);
+      w1Timer = null;
+    }
+    stop?.();
+    stop = null;
+    stopEffects?.();
+    stopEffects = null;
+    bundle?.controller.dispose();
+    bundle = null;
+    view = null;
+    hostDisconnected = false;
+    scoreOverlay = false;
+    submitError = null;
+    pressed = false;
+    activePointer = null;
+    notes = [];
+    submitted = false;
+    joined = false;
+    await join();
+  }
+
   function noteOf(startMs: number, endMs: number) {
     const base = bundle?.inputStartClientMs() ?? startMs;
     return {
-      durationMs: Math.max(0, endMs - startMs),
-      startMs: startMs - base,
+      durationMs: Math.max(1, endMs - startMs),
+      startMs: Math.max(-400, startMs - base),
     };
   }
 
@@ -196,7 +227,9 @@
     }
     event.preventDefault();
     activePointer = event.pointerId;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    } catch {}
     pressed = true;
     pressStart = performance.timeOrigin + performance.now();
   }
@@ -224,6 +257,7 @@
   function finishAtDeadline() {
     if (pressed) {
       pressed = false;
+      activePointer = null;
       notes = [
         ...notes,
         noteOf(pressStart, (bundle?.inputStartClientMs() ?? pressStart) + (view?.round ? view.round.inputWindow.endsAtServerMonoMs - view.round.inputWindow.startsAtServerMonoMs : 0)),
@@ -293,11 +327,16 @@
         <p class="score">{lastScore ?? "—"}</p>
       {:else}
         <div class="wait">
-          {#if ended}
+          {#if reason === "ended"}
             <p class="big">{resultText(view ?? ({} as GameView))}</p>
             <p>{self?.totalScore ?? 0}点</p>
           {:else}
             <p class="big">{waitText(reason)}</p>
+            {#if reason === "reconnecting"}
+              <button class="reconnect" disabled={joining} onclick={reconnect} type="button">
+                再接続
+              </button>
+            {/if}
           {/if}
         </div>
       {/if}
@@ -339,7 +378,13 @@
     background: var(--mr-bg);
   }
   .play { display: grid; place-items: center; }
-  .register { width: 100%; align-items: center; }
+  .register {
+    width: 100%;
+    align-items: center;
+    overflow-y: auto;
+    user-select: auto;
+    -webkit-user-select: auto;
+  }
   .register > * { flex-shrink: 0; }
   .shape-label { margin: 0; font-size: 20px; }
   h1 { margin: 0 0 1vh; font-size: 1.6rem; }
@@ -361,6 +406,8 @@
     font: inherit;
     font-size: 24px;
     padding: 0 16px;
+    user-select: text;
+    -webkit-user-select: text;
   }
   .shapes { display: flex; gap: 16px; justify-content: center; }
   .shapes button {
@@ -396,6 +443,8 @@
     font: inherit;
     touch-action: none;
     user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     width: min(88vw, 46vh);
     height: min(88vw, 46vh);
     min-height: 40vh;
@@ -417,11 +466,24 @@
     color: var(--mr-ink);
     display: grid;
     place-items: center;
+    align-content: center;
+    gap: 12px;
     text-align: center;
     padding: 12px;
     box-sizing: border-box;
   }
   .wait p { margin: 0; }
+  .reconnect {
+    padding: 10px 24px;
+    border: 3px solid var(--mr-ink);
+    border-radius: 12px;
+    background: var(--mr-bg);
+    color: var(--mr-ink);
+    font: inherit;
+    font-size: 20px;
+    cursor: pointer;
+  }
+  .reconnect:disabled { opacity: 0.4; }
   .wait .big {
     font-size: 2rem;
     text-shadow:
