@@ -20,6 +20,21 @@ describe("部屋レジストリとチケット", () => {
     expect(registry.listRooms()).toHaveLength(1);
   });
 
+  it("固定ROOM_CODEをトリム・大文字化して起動時に事前生成し、小文字検索でも見つかる", () => {
+    const registry = createRoomRegistry({ roomCode: " morse " });
+    const precreated = registry.findRoomByCode("morse");
+    expect(precreated).not.toBeNull();
+    expect(precreated?.code).toBe("MORSE");
+    expect(registry.findRoomByCode("  MORSE  ")?.roomId).toBe(
+      precreated?.roomId
+    );
+    expect(registry.listRooms()).toHaveLength(1);
+
+    const created = registry.createRoom();
+    expect(created.room.roomId).toBe(precreated?.roomId);
+    expect(created.ticket.roomCode).toBe("MORSE");
+  });
+
   it("ホスト用チケットは部屋に紐づき、1回だけ使える", () => {
     const registry = createRoomRegistry();
     const { room, ticket } = registry.createRoom();

@@ -23,6 +23,7 @@ async function issueTicket(
     body: JSON.stringify({ kind }),
     headers: { "content-type": "application/json" },
     method: "POST",
+    signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
     throw new Error("TICKET_FAILED");
@@ -91,7 +92,7 @@ export function createRealClient(
       }
       try {
         // biome-ignore lint/performance/noAwaitInLoops: 標本の間隔を空ける
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        await new Promise((resolve) => setTimeout(resolve, 120));
         if (disposed) {
           return null;
         }
@@ -103,17 +104,23 @@ export function createRealClient(
     return null;
   };
   const probe = async () => {
-    const samples: ClockSample[] = [];
-    for (let index = 0; index < 3; index += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: 標本を順番に取得する
-      const sample = await probeOnce();
-      if (!sample || disposed) {
-        return;
+    try {
+      const samples: ClockSample[] = [];
+      for (let index = 0; index < 5; index += 1) {
+        // biome-ignore lint/performance/noAwaitInLoops: 標本を順番に取得する
+        const sample = await probeOnce();
+        if (!sample || disposed) {
+          return;
+        }
+        samples.push(sample);
       }
-      samples.push(sample);
-    }
-    if (!disposed) {
-      clockModel = buildClockModel(samples, { nowMs: performance.now() });
+      if (!disposed) {
+        clockModel = buildClockModel(samples, { nowMs: performance.now() });
+      }
+    } finally {
+      if (!clockModel) {
+        clockReady = null;
+      }
     }
   };
   const startProbe = (): Promise<void> => {

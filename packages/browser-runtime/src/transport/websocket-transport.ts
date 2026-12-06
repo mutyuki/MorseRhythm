@@ -89,6 +89,7 @@ export function createWebSocketTransport(
   const listeners = new Set<(message: ServerMessage) => void>();
   const pending = new Map<number, { readonly type: ClientMessage["type"] }>();
   let socket: WebSocket | null = null;
+  let connectTimer: ReturnType<typeof setTimeout> | null = null;
   let state: ConnectionState = "connecting";
   let errorCode: string | null = null;
   let lastSnapshot: Record<string, unknown> | null = null;
@@ -134,7 +135,15 @@ export function createWebSocketTransport(
   const snapshotWithConnection = (connection: ConnectionState) =>
     lastSnapshot ? { ...lastSnapshot, connection } : null;
 
+  const clearConnectTimer = () => {
+    if (connectTimer !== null) {
+      clearTimeout(connectTimer);
+      connectTimer = null;
+    }
+  };
+
   const fail = (code: string) => {
+    clearConnectTimer();
     errorCode = code;
     state = "offline";
     settlePendingOnDisconnect();
@@ -151,8 +160,21 @@ export function createWebSocketTransport(
       ? options.webSocketFactory(options.url, protocols)
       : new WebSocket(options.url, protocols);
     socket = ws;
+    clearConnectTimer();
+    connectTimer = setTimeout(() => {
+      connectTimer = null;
+      if (state === "connecting") {
+        fail("CONNECTION_FAILED");
+        try {
+          ws.close();
+        } catch {
+          // 既に閉じているソケットは無視する
+        }
+      }
+    }, 10_000);
 
     ws.addEventListener("open", () => {
+      clearConnectTimer();
       state = "online";
       for (const message of outbox.splice(0)) {
         ws.send(message);
@@ -261,6 +283,7 @@ export function createWebSocketTransport(
     });
 
     ws.addEventListener("close", () => {
+      clearConnectTimer();
       socket = null;
       if (state === "online") {
         state = "offline";
@@ -419,6 +442,7 @@ export function createWebSocketTransport(
       }),
     connectionState: () => state,
     dispose: () => {
+      clearConnectTimer();
       listeners.clear();
       pending.clear();
       outbox.length = 0;
