@@ -328,6 +328,8 @@ describe("UI用の公開契約", () => {
     }
     now = inputStart;
     engine.advance(now);
+    engine.advance(now);
+    expect(player.getSnapshot().phase).toBe("perform");
     const { roundId } = player.getSnapshot();
     const events: string[] = [];
     player.subscribeEffects((event) => {
