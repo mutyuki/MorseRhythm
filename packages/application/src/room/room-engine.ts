@@ -34,6 +34,8 @@ import { applyCommand } from "./reducer.ts";
 import { checkStartConditions } from "./start-conditions.ts";
 
 export interface RoomQuestion {
+  readonly displayReading?: string;
+  readonly displayText?: string;
   readonly frameUnits: number;
   readonly pattern: Pattern;
   readonly patternId: string;
@@ -274,6 +276,16 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       : undefined;
     const pattern = question?.pattern;
     const hp = state.battle ? state.battle.progress.hp : null;
+    let displayBossHp = options.maxHp;
+    if (hp) {
+      displayBossHp =
+        hp.current.numerator > 0
+          ? Math.max(
+              1,
+              Math.ceil(hp.current.numerator / hp.current.denominator)
+            )
+          : 0;
+    }
     const progress = state.battle?.progress;
     const connected = connectedParticipants();
     const allReady = connected.every((member) => member.ready);
@@ -337,9 +349,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
       battleId: state.started ? currentBattleId() : null,
       boss: {
         bossId: "boss",
-        hp: hp
-          ? Math.round(hp.current.numerator / hp.current.denominator)
-          : options.maxHp,
+        hp: displayBossHp,
         lastDamage: null,
         maxHp: options.maxHp,
       },
@@ -381,7 +391,9 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
                   startUnits: note.startUnits,
                 })),
                 patternId: question?.patternId ?? "",
-                reading: pattern.kana,
+                reading: question.displayReading
+                  ? question.displayReading.normalize("NFC")
+                  : pattern.kana.normalize("NFC"),
                 rests: pattern.rests.map((rest) => ({
                   durationUnits: rest.durationUnits,
                   startUnits: rest.startUnits,
@@ -617,11 +629,17 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           roundId,
           scores: included.map((playerId, index) => {
             const breakdown = state.submissions.get(playerId);
+            const assignment = state.assignments.get(playerId);
+            const question = assignment
+              ? activeQuestions.find(
+                  (candidate) => candidate.questionId === assignment.questionId
+                )
+              : undefined;
             return {
               counts: {
                 close: breakdown?.close ?? 0,
                 extra: breakdown?.extra ?? 0,
-                miss: breakdown?.miss ?? 0,
+                miss: breakdown?.miss ?? question?.pattern.notes.length ?? 0,
                 perfect: breakdown?.perfect ?? 0,
               },
               playerId,
@@ -690,7 +708,10 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
         return;
 
       case "join_room": {
-        if (message.roomCode !== (options.roomCode ?? options.roomId)) {
+        if (
+          message.roomCode.trim().toUpperCase() !==
+          (options.roomCode ?? options.roomId).trim().toUpperCase()
+        ) {
           reply(session, message.requestId, "CONFIG_INVALID");
           return;
         }
@@ -704,8 +725,16 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
               participants.delete(id);
             }
           }
+        } else if (participants.size >= options.maxPlayers) {
+          for (const [id, participant] of participants) {
+            if (
+              !(participant.session.connected || state.eligible.includes(id))
+            ) {
+              participants.delete(id);
+            }
+          }
         }
-        if (participants.size >= options.maxPlayers) {
+        if (connectedParticipants().length >= options.maxPlayers) {
           reply(session, message.requestId, "ROOM_FULL");
           return;
         }
@@ -715,7 +744,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           avatarShape: message.avatarShape ?? "square",
           avatarCoreShape: message.avatarCoreShape ?? "circle",
           displayName: message.displayName ?? "参加者",
-          pendingNextRound: state.started,
+          pendingNextRound: state.started && state.battle?.phase !== "ended",
           playerId,
           ready: false,
           score: null,
@@ -739,7 +768,7 @@ export function createRoomEngine(options: RoomEngineOptions): RoomEngine {
           return;
         }
         participant.ready = true;
-        if (state.started) {
+        if (state.started && state.battle?.phase !== "ended") {
           participant.pendingNextRound = true;
         }
         reply(session, message.requestId);

@@ -26,6 +26,7 @@ import type {
 /** 送信だけを必要とする socket の最小形。 */
 export interface SocketPort {
   readonly close: (code?: number, reason?: string) => void;
+  readonly readyState?: number;
   readonly send: (data: string) => void;
 }
 
@@ -87,7 +88,14 @@ function sendTo(
   sessionId: string,
   message: Record<string, unknown>
 ) {
-  socket.send(JSON.stringify({ ...message, ...envelope(sessionId) }));
+  if (socket.readyState !== undefined && socket.readyState !== 1) {
+    return;
+  }
+  try {
+    socket.send(JSON.stringify({ ...message, ...envelope(sessionId) }));
+  } catch {
+    // 送信直前に切断されたソケットは無視する
+  }
 }
 
 function sendError(
@@ -240,9 +248,18 @@ export function createRoomService(registry: RoomRegistry): RoomService {
         if (typeof gameView.phase === "string") {
           state.currentPhase = gameView.phase;
         }
+        const scopedBattleId =
+          typeof gameView.battleId === "string"
+            ? `${state.room.roomId}:${gameView.battleId}`
+            : null;
+        const battleChanged =
+          scopedBattleId !== null && scopedBattleId !== state.battleId;
+        if (scopedBattleId !== null) {
+          state.battleId = scopedBattleId;
+        }
         const nextRoundId =
           typeof gameView.roundId === "string" ? gameView.roundId : null;
-        if (nextRoundId !== state.currentRoundId) {
+        if (nextRoundId !== state.currentRoundId || battleChanged) {
           state.currentRoundId = nextRoundId;
           state.attempts = null;
           state.collectWindow = null;
@@ -253,9 +270,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
         sendTo(socket, connection.sessionId, {
           snapshot: {
             ...gameView,
-            ...(gameView.battleId === null || gameView.battleId === undefined
-              ? {}
-              : { battleId: battleIdOf(state.room.roomId) }),
+            ...(scopedBattleId === null ? {} : { battleId: scopedBattleId }),
           },
           type: "room_snapshot",
         });
@@ -347,7 +362,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           typeof timingForWindow.phaseEndsAtServerMonoMs === "number"
         ) {
           state.collectWindow = createCollectWindow({
-            graceMs: 500,
+            graceMs: 800,
             inputEndsAtMs: timingForWindow.phaseEndsAtServerMonoMs,
           });
         }
@@ -379,6 +394,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
       }
       if (engineMessage.type === "event") {
         const eventMessage = engineMessage.event as {
+          readonly battleId?: string;
           readonly result?: {
             readonly damage: number;
             readonly hpAfter: number;
@@ -394,6 +410,10 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           readonly roundId?: string;
           readonly type?: string;
         };
+        const eventBattleId =
+          typeof eventMessage.battleId === "string"
+            ? `${state.room.roomId}:${eventMessage.battleId}`
+            : (state.battleId ?? battleIdOf(state.room.roomId));
         if (eventMessage.type === "note_judged") {
           const judged = eventMessage as unknown as {
             readonly eventId: string;
@@ -405,7 +425,7 @@ export function createRoomService(registry: RoomRegistry): RoomService {
           };
           broadcast(state, {
             ...envelope("broadcast"),
-            battleId: asBattleId(battleIdOf(state.room.roomId)),
+            battleId: asBattleId(eventBattleId),
             epoch: EPOCH,
             eventId: judged.eventId,
             inputSequence: judged.inputSequence,
@@ -443,11 +463,11 @@ export function createRoomService(registry: RoomRegistry): RoomService {
             })),
           },
           type: "round_resolved",
-          battleId: asBattleId(battleIdOf(state.room.roomId)),
+          battleId: asBattleId(eventBattleId),
           epoch: EPOCH,
           roundId: asRoundId(eventMessage.roundId ?? ""),
         };
-        const resolvedKey = `${eventMessage.roundId ?? ""}:${eventMessage.result.resultId}`;
+        const resolvedKey = `${eventBattleId}:${eventMessage.roundId ?? ""}:${eventMessage.result.resultId}`;
         if (state.lastResolvedKey !== resolvedKey) {
           state.lastResolvedKey = resolvedKey;
           state.attempts?.resolve();
@@ -595,13 +615,13 @@ export function createRoomService(registry: RoomRegistry): RoomService {
               sendError(socket, fallbackSession, "NOT_HOST", requestId);
               return;
             }
-            connection = attach(state, socket, "participant", message.roomCode);
+            connection = attach(state, socket, "participant", state.room.code);
             connection.transport.send({
               avatarShape: message.avatarShape,
               avatarCoreShape: message.avatarCoreShape ?? "circle",
               displayName: message.displayName,
               requestId,
-              roomCode: message.roomCode,
+              roomCode: state.room.code,
               type: "join_room",
             });
           } else if (ticket.role === "host") {

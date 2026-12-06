@@ -96,7 +96,14 @@ function createQuestions() {
   if (!selected.ok) {
     throw new Error("出題を選べません");
   }
-  return selected.words.map((word) => {
+  const easy = selected.words.filter((word) => word.difficulty === "easy");
+  const warmUp = easy.slice(0, 2);
+  const warmUpIds = new Set(warmUp.map((word) => word.id));
+  const ordered = [
+    ...warmUp,
+    ...selected.words.filter((word) => !warmUpIds.has(word.id)),
+  ];
+  return ordered.map((word) => {
     const created = createPattern(word.reading, {
       barUnits: DEFAULT_BATTLE_CONFIG.barUnits,
       bpm: DEFAULT_BATTLE_CONFIG.bpm,
@@ -106,6 +113,8 @@ function createQuestions() {
       throw new Error(`譜面を作れません: ${word.id}`);
     }
     return {
+      displayReading: word.reading,
+      displayText: word.text,
       frameUnits: created.pattern.frameUnits,
       pattern: created.pattern,
       patternId: word.id,
@@ -124,7 +133,7 @@ function createEngine(
   return createRoomEngine({
     audio: { isReady: () => audioReady.value },
     bpm: DEFAULT_BATTLE_CONFIG.bpm,
-    collectGraceMs: 500,
+    collectGraceMs: 800,
     scheduleLeadMs: 500,
     epoch: 1,
     maxHp: 1000,
@@ -150,14 +159,35 @@ export function createRoomRegistry(
   options: { readonly now?: () => number; readonly roomCode?: string } = {}
 ): RoomRegistry {
   const now = options.now ?? Date.now;
+  const normalizedCode = options.roomCode?.trim().toUpperCase();
   const fixedCode =
-    options.roomCode && ROOM_CODE_PATTERN.test(options.roomCode)
-      ? options.roomCode
+    normalizedCode && ROOM_CODE_PATTERN.test(normalizedCode)
+      ? normalizedCode
       : null;
   const rooms = new Map<RoomId, RoomHandle>();
   const roomsByCode = new Map<string, RoomHandle>();
   const tickets = new Map<string, TicketRecord>();
   const finishRequests: FinishRequest[] = [];
+
+  const registerRoom = (code: string): RoomHandle => {
+    const roomId = asRoomId(`room-${randomUUID()}`);
+    const audioReady = { value: false };
+    const room: RoomHandle = {
+      code,
+      engine: createEngine(roomId, code, audioReady, now),
+      roomId,
+      setAudioReady: (ready) => {
+        audioReady.value = ready;
+      },
+    };
+    rooms.set(roomId, room);
+    roomsByCode.set(code, room);
+    return room;
+  };
+
+  if (fixedCode) {
+    registerRoom(fixedCode);
+  }
 
   const pruneExpired = () => {
     const at = now();
@@ -196,22 +226,11 @@ export function createRoomRegistry(
           ticket: { ...base, roomCode: code, roomId: existing.roomId },
         };
       }
-      const roomId = asRoomId(`room-${randomUUID()}`);
-      const audioReady = { value: false };
-      const room: RoomHandle = {
-        code,
-        engine: createEngine(roomId, code, audioReady, now),
-        roomId,
-        setAudioReady: (ready) => {
-          audioReady.value = ready;
-        },
-      };
-      rooms.set(roomId, room);
-      roomsByCode.set(code, room);
-      const base = issue({ role: "host", roomId });
+      const room = registerRoom(code);
+      const base = issue({ role: "host", roomId: room.roomId });
       return {
         room,
-        ticket: { ...base, roomCode: code, roomId },
+        ticket: { ...base, roomCode: code, roomId: room.roomId },
       };
     },
     createJoinTicket: () => {
@@ -241,7 +260,8 @@ export function createRoomRegistry(
       }
       return record;
     },
-    findRoomByCode: (code) => roomsByCode.get(code) ?? null,
+    findRoomByCode: (code) =>
+      roomsByCode.get(code.trim().toUpperCase()) ?? null,
     getRoom: (roomId) => rooms.get(roomId) ?? null,
     listRooms: () => [...rooms.values()],
     enqueueFinishRequest: (request) => {
