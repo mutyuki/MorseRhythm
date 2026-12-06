@@ -3,12 +3,14 @@
     hp,
     maxHp,
     shape = "circle",
-    coreRadius = 26,
+    coreRadius = 8,
+    trackRadius = 20,
   }: {
     hp: number;
     maxHp: number;
     shape?: "square" | "triangle" | "circle";
     coreRadius?: number;
+    trackRadius?: number;
   } = $props();
 
   const ratio = $derived(maxHp > 0 ? Math.min(1, Math.max(0, hp / maxHp)) : 0);
@@ -24,7 +26,7 @@
     <circle class="outline" cx="230" cy="230" r="226" />
   {/if}
   <circle class="void" cx="230" cy="230" r={shape === "triangle" ? inner * 0.72 : inner} />
-  <circle class="track" cx="230" cy="230" r="65" />
+  <circle class="track" cx="230" cy="230" r={trackRadius} />
   <circle class="dot" cx="230" cy="230" r={coreRadius} />
 </svg>
 

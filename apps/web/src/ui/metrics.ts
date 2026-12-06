@@ -36,13 +36,14 @@ export function enemyInnerRadius(hp: number, maxHp: number): number {
 /** 白丸は発音区間だけ拡大し、休符では毎回元の半径へ戻す。 */
 export function exampleRadius(
   notes: readonly { startUnits: number; durationUnits: number }[],
-  elapsedUnits: number
+  elapsedUnits: number,
+  patternUnits: number
 ): number {
   return notes.some(
     (note) =>
       elapsedUnits >= note.startUnits &&
       elapsedUnits < note.startUnits + note.durationUnits
   )
-    ? 65
-    : 26;
+    ? symbolScale(patternUnits) / 2
+    : symbolScale(patternUnits) / 5;
 }

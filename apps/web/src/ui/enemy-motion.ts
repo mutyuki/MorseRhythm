@@ -3,7 +3,8 @@ import { unitOffset } from "./metrics.js";
 export const ENEMY_Y = 250;
 export const ENEMY_REST_X = 1010;
 export const ENEMY_START_X = 230;
-export const ENEMY_RETURN_MS = 900;
+export const ENEMY_RETURN_BEATS = 4;
+export const LASER_BEATS = 3;
 
 function progress(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -28,9 +29,10 @@ export function exampleEnemyX(
   );
 }
 
-export function returningEnemyX(elapsedMs: number): number {
+export function returningEnemyX(elapsedMs: number, beatMs: number): number {
   return (
     ENEMY_REST_X +
-    (ENEMY_START_X - ENEMY_REST_X) * progress(elapsedMs / ENEMY_RETURN_MS)
+    (ENEMY_START_X - ENEMY_REST_X) *
+      progress(elapsedMs / (beatMs * ENEMY_RETURN_BEATS))
   );
 }

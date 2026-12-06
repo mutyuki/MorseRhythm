@@ -10,10 +10,13 @@ describe("敵本体とモールス軌跡の往復", () => {
     expect(exampleEnemyX(32, 31, 32)).toBe(1010);
     expect(exampleEnemyX(60, 31, 32)).toBe(1010);
   });
-  it("問の終了後は右から左へ900msで戻り、敵全体が画面内に残る", () => {
-    expect(returningEnemyX(0)).toBe(1010);
-    expect(returningEnemyX(450)).toBe(620);
-    expect(returningEnemyX(900)).toBe(230);
+  it("問の終了後はテンポに合わせた4拍で右から左へ戻り、敵全体が画面内に残る", () => {
+    for (const bpm of [60, 120, 180]) {
+      const beatMs = 60_000 / bpm;
+      expect(returningEnemyX(0, beatMs)).toBe(1010);
+      expect(returningEnemyX(2 * beatMs, beatMs)).toBe(620);
+      expect(returningEnemyX(4 * beatMs, beatMs)).toBe(230);
+    }
     for (const patternUnits of [9, 31, 47]) {
       const frameUnits = patternUnits <= 31 ? 32 : 48;
       for (let at = 0; at <= frameUnits; at += 0.25) {
@@ -22,6 +25,6 @@ describe("敵本体とモールス軌跡の往復", () => {
         expect(x + 230).toBeLessThanOrEqual(1280);
       }
     }
-    expect(returningEnemyX(10_000)).toBe(230);
+    expect(returningEnemyX(10_000, 500)).toBe(230);
   });
 });
